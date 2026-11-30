@@ -73,9 +73,9 @@ export interface PercentRule {
 
 export const PERCENT_RULES: PercentRule[] = [
   // 단골톡방 한정 김치만두 50%: 11/30(월) 20:40~21:00 마감, 교자 김치 단품만 (사장님 11-30 「20:40 부터 자체앱에서만 "단골톡방 한정 할인"이라면서 김치만두 단독 50% 할인 걸어」, 맥15 #h57be)
-  { id: 'dangol-kimchi-50', title: '단골톡방 한정 할인', percent: 50, start: '2026-11-30T20:40:00+09:00', end: '2026-11-30T21:15:00+09:00', code: 'dangol', itemIds: ['8721301'], itemTitles: ['교자 김치'] }, // 사장님 20:5x 「21:10까지 열어둬」
+  { id: 'dangol-kimchi-50', title: '단골톡방 한정 할인', percent: 50, start: '2026-11-30T20:40:00+09:00', end: '2026-11-30T21:17:00+09:00', code: 'dangol', itemIds: ['8721301'], itemTitles: ['교자 김치'] }, // 사장님 20:5x 「21:10까지 열어둬」
   // 같은 행사 특새우만두 단품 20% (사장님 11-30 20:5x 「새우는 20% 할인해」)
-  { id: 'dangol-shrimp-20', title: '단골톡방 한정 할인', percent: 20, start: '2026-11-30T20:50:00+09:00', end: '2026-11-30T21:15:00+09:00', code: 'dangol', itemIds: ['9405956'], itemTitles: ['[하루20판한정] 특새우만두'] },
+  { id: 'dangol-shrimp-20', title: '단골톡방 한정 할인', percent: 20, start: '2026-11-30T20:50:00+09:00', end: '2026-11-30T21:17:00+09:00', code: 'dangol', itemIds: ['9405956'], itemTitles: ['[하루20판한정] 특새우만두'] },
   { id: 'first-snow-10', title: '첫눈 10%', percent: 10, start: '2026-11-19T00:00:00+09:00', end: '2026-11-20T00:00:00+09:00', code: 'dangol' }, // 단톡방 링크(?d=dangol)만 — 사장님 11-19
 ];
 
