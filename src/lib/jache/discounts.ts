@@ -66,9 +66,14 @@ export interface PercentRule {
   end: string;
   /** 있으면 이 코드로 들어온 주문만 (promo.ts — ?d=코드) */
   code?: string;
+  /** 있으면 이 상품에만 (토스포스 카탈로그 id 또는 이름). 없으면 모든 상품 */
+  itemIds?: string[];
+  itemTitles?: string[];
 }
 
 export const PERCENT_RULES: PercentRule[] = [
+  // 단골톡방 한정 김치만두 50%: 11/30(월) 20:40~21:00 마감, 교자 김치 단품만 (사장님 11-30 「20:40 부터 자체앱에서만 "단골톡방 한정 할인"이라면서 김치만두 단독 50% 할인 걸어」, 맥15 #h57be)
+  { id: 'dangol-kimchi-50', title: '단골톡방 한정 할인', percent: 50, start: '2026-11-30T20:40:00+09:00', end: '2026-11-30T21:00:00+09:00', code: 'dangol', itemIds: ['8721301'], itemTitles: ['교자 김치'] },
   { id: 'first-snow-10', title: '첫눈 10%', percent: 10, start: '2026-11-19T00:00:00+09:00', end: '2026-11-20T00:00:00+09:00', code: 'dangol' }, // 단톡방 링크(?d=dangol)만 — 사장님 11-19
 ];
 
@@ -98,6 +103,7 @@ export function discountsFor(item: { itemId: string; title: string }, unitList?:
   const out = [...fixed];
   // code 를 안 주면 브라우저에 기억된 단톡방 코드(서버에선 없음 → 서버는 꼭 넘긴다)
   for (const r of activePercentRules(now, code === undefined ? getClientPromo() : code)) {
+    if ((r.itemIds || r.itemTitles) && !(r.itemIds?.includes(item.itemId) || r.itemTitles?.includes(item.title))) continue;
     const amt = Math.floor((rest * r.percent) / 100);
     if (amt > 0) {
       out.push({ ruleId: r.id, title: r.title, amountPerUnit: amt });
