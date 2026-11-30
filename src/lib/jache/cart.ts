@@ -70,8 +70,17 @@ export type OpenState =
   | { state: 'open'; canNow: boolean; opensAt: number; slots: number[] };
 
 /** 오늘 주문 가능 상태 + 15분 간격 픽업 시간 (마지막 20:45) */
+/** 그날만 마감을 늦추기 (사장님 2026-11-30 단골톡방 김치만두 행사 「왜 주문이 끝났다고 돼있냐 얼른열어」 — 21:30 까지 픽업, 21:15 까지 주문) */
+const LATE_CLOSE: { until: string; closeMin: number }[] = [{ until: '2026-11-30T21:30:00+09:00', closeMin: 21 * 60 + 30 }];
+function closeMinNow(): number {
+  const t = Date.now();
+  const hit = LATE_CLOSE.find((x) => t < Date.parse(x.until) && t > Date.parse(x.until) - 12 * 3600e3);
+  return hit ? hit.closeMin : CLOSE_MIN;
+}
+
 export function pickupState(now: KstNow): OpenState {
   if (now.weekday === 2) return { state: 'closedDay' };
+  const CLOSE_MIN = closeMinNow();
   const earliest = Math.max(OPEN_MIN, Math.ceil((now.minutes + PREP_MIN) / 15) * 15);
   const slots: number[] = [];
   for (let m = earliest; m < CLOSE_MIN; m += 15) slots.push(m);
