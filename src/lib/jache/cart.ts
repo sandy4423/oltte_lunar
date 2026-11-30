@@ -71,7 +71,7 @@ export type OpenState =
 
 /** 오늘 주문 가능 상태 + 15분 간격 픽업 시간 (마지막 20:45) */
 /** 그날만 마감을 늦추기 (사장님 2026-11-30 단골톡방 김치만두 행사 「왜 주문이 끝났다고 돼있냐 얼른열어」 — → 「21:10까지 열어둬」: 21:10 까지 주문, 픽업 21:30 까지) */
-const LATE_CLOSE: { until: string; closeMin: number }[] = [{ until: '2026-11-30T21:10:00+09:00', closeMin: 21 * 60 + 31 }];
+const LATE_CLOSE: { until: string; closeMin: number }[] = [{ until: '2026-11-30T21:15:00+09:00', closeMin: 21 * 60 + 46 }];
 function closeMinNow(): number {
   const t = Date.now();
   const hit = LATE_CLOSE.find((x) => t < Date.parse(x.until) && t > Date.parse(x.until) - 12 * 3600e3);
