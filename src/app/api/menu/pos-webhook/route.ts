@@ -6,6 +6,8 @@
  *  - 한 주문·한 템플릿에 한 번만: jache_alimtalk_log 가 막는다(웹훅은 at-least-once)
  *  - 포스에서 「취소」(order.order.cancelled.v1) → 자동 전액 환불 + 취소 알림톡 (사장님 11-26 결정 D1)
  *  - 우리 주문이 아니거나(키오스크·포스 주문) 시험 주문이면 아무것도 안 하고 200
+ *  - 모든 채널의 주문 생성·취소 → 맥미니 포스 재고 연동에 즉시 신호(Supabase 실시간 방송, 비공개 채널 pos-orders, 종류·채널만).
+ *    사장님 2026-12-02 「30초마다 호출 … 비효율적. 웹훅으로 받았을 때 처리」 → 맥미니는 이 신호가 올 때만 포스를 본다
  */
 import { NextRequest, NextResponse } from 'next/server';
 import { createHmac, timingSafeEqual } from 'node:crypto';
@@ -22,6 +24,24 @@ export const maxDuration = 30;
 const CANCEL_EVENT = 'order.order.cancelled.v1';
 
 const ok = () => NextResponse.json({ ok: true });
+
+/** 맥미니 재고 연동이 듣는 신호(store-automation tosspos/delivery-stock/realtime.mjs). 실패해도 웹훅 처리는 그대로 */
+const STOCK_SIGNAL = new Set(['order.order.created.v1', 'order.order.cancelled.v1']);
+async function signalMacMini(type: string, source: string) {
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL, key = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  if (!url || !key) return;
+  try {
+    const r = await fetch(url.replace(/\/+$/, '') + '/realtime/v1/api/broadcast', {
+      method: 'POST',
+      headers: { apikey: key, authorization: `Bearer ${key}`, 'content-type': 'application/json' },
+      body: JSON.stringify({ messages: [{ topic: 'pos-orders', event: 'order', payload: { type, source }, private: true }] }),
+      signal: AbortSignal.timeout(3000),
+    });
+    if (!r.ok) console.error('[pos-webhook] 맥미니 신호 실패', r.status);
+  } catch (e) {
+    console.error('[pos-webhook] 맥미니 신호 실패', e instanceof Error ? e.message : e);
+  }
+}
 
 function verify(raw: string, ts: string | null, sig: string | null): boolean {
   const secret = process.env.TOSSPLACE_WEBHOOK_SECRET;
@@ -49,6 +69,7 @@ export async function POST(req: NextRequest) {
   // 진단: 어떤 이벤트가 오는지(번호·금액 없이 종류·주문 키 앞부분만)
   console.log('[pos-webhook]', ev?.type, String(ev?.data?.orderKey ?? ev?.data?.order?.orderKey ?? '').slice(0, 8), String(ev?.data?.source ?? ev?.data?.order?.source ?? ''));
   const type = String(ev?.type);
+  if (STOCK_SIGNAL.has(type)) await signalMacMini(type, String(ev?.data?.source ?? ev?.data?.order?.source ?? ''));
   const KEY: Record<string, AlimtalkKey> = { 'order.call.created.v1': 'ready', 'order.order.completed.v1': 'picked_up' };
   const key = KEY[type];
   if (!key && type !== CANCEL_EVENT) return ok();
