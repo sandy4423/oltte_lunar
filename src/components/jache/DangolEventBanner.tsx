@@ -14,7 +14,7 @@ import { CHOICE_FREE_RULES } from '@/lib/jache/discounts';
 const EVENT_ID = 'jeongol-kalguksu-1205';
 
 /** items = 메뉴판 전체 상품(행사 전골을 여기서 찾는다), onPick = 그 전골 담기 창 열기 */
-export function DangolEventBanner({ className = '', items = [], onPick }: { className?: string; items?: MenuItem[]; onPick?: (item: MenuItem) => void }) {
+export function DangolEventBanner({ className = '', items = [], onPick, left }: { className?: string; items?: MenuItem[]; onPick?: (item: MenuItem) => void; left?: Record<string, number> | null }) {
   const [on, setOn] = useState(false);
   const [open, setOpen] = useState(false);
   const rule = CHOICE_FREE_RULES.find((x) => x.id === EVENT_ID);
@@ -26,6 +26,8 @@ export function DangolEventBanner({ className = '', items = [], onPick }: { clas
     setOn(t >= Date.parse(r.start) && t < Date.parse(r.end));
   }, []);
   if (!on) return null;
+  const n = left?.[EVENT_ID];
+  const gone = n != null && n <= 0;
   return (
     <div className={`relative overflow-hidden rounded-2xl bg-zinc-900 px-4 py-3.5 text-white shadow-[0_8px_24px_-12px_rgba(24,24,27,0.6)] ${className}`}>
       <div className="pointer-events-none absolute -right-6 -top-8 h-24 w-24 rounded-full bg-amber-300/15 blur-2xl" />
@@ -34,8 +36,10 @@ export function DangolEventBanner({ className = '', items = [], onPick }: { clas
         단골톡방 전용
       </span>
       <p className="mt-2 text-[17px] font-bold leading-snug tracking-tight">오늘만, 전골 1개당 칼국수 사리 무료</p>
-      <p className="mt-0.5 text-[13px] text-zinc-300">칼국수 사리가 자동으로 담겨요 · 오늘 밤 12시까지</p>
-      {onPick && picks.length > 0 &&
+      <p className="mt-0.5 text-[13px] text-zinc-300">
+        {gone ? '오늘 준비한 20그릇이 모두 나갔어요' : <>칼국수 사리가 자동으로 담겨요 · {n != null ? <b className="font-bold text-amber-300">남은 {n}그릇</b> : '20그릇 한정'}</>}
+      </p>
+      {!gone && onPick && picks.length > 0 &&
         (open ? (
           <div className="mt-3 grid grid-cols-2 gap-2">
             {picks.map((it) => (

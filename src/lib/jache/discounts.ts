@@ -55,6 +55,8 @@ export interface ChoiceFreeRule {
   freePerUnit: number;
   start: string;
   end: string;
+  /** 하루 한정 수량(상품 개수). 서버가 오늘 결제된 몫을 세어 넘는 몫은 할인하지 않는다 (choiceFree.server.ts) */
+  limitUnits?: number;
 }
 
 export const CHOICE_FREE_RULES: ChoiceFreeRule[] = [
@@ -67,14 +69,22 @@ export const CHOICE_FREE_RULES: ChoiceFreeRule[] = [
     freePerUnit: 1,
     start: '2026-12-05T00:00:00+09:00',
     end: '2026-12-06T00:00:00+09:00',
+    limitUnits: 20, // 사장님 12-05 단톡방 공지 「20그릇 한정」
   },
 ];
+
+/** 화면 쪽: 한정 수량이 다 나간 행사 (서버 /api/menu/event 로 받은 값). 서버에선 쓰지 않는다 — 서버는 priceCart 의 choiceFreeUsed 로 자른다 */
+const clientSoldOut = new Set<string>();
+export function markChoiceFreeSoldOut(ruleId: string, soldOut: boolean): void {
+  if (soldOut) clientSoldOut.add(ruleId);
+  else clientSoldOut.delete(ruleId);
+}
 
 type ChoiceLite = { title: string; price: number; qty: number };
 
 export function activeChoiceFreeRules(item: { itemId: string; title: string }, now: Date = new Date()): ChoiceFreeRule[] {
   const t = now.getTime();
-  return CHOICE_FREE_RULES.filter((r) => t >= Date.parse(r.start) && t < Date.parse(r.end) && (r.itemIds.includes(item.itemId) || r.itemTitles.includes(item.title)));
+  return CHOICE_FREE_RULES.filter((r) => !(typeof window !== 'undefined' && clientSoldOut.has(r.id)) && t >= Date.parse(r.start) && t < Date.parse(r.end) && (r.itemIds.includes(item.itemId) || r.itemTitles.includes(item.title)));
 }
 
 /** 이 선택지가 지금 무료 대상인가 (화면 「1개 무료」 표시용) */

@@ -13,6 +13,7 @@ import { ItemSheet } from '@/components/jache/ItemSheet';
 import { GiftMeter } from '@/components/jache/GiftMeter';
 import { SecondOrderLine } from '@/components/jache/SecondOrderLine';
 import { DangolEventBanner } from '@/components/jache/DangolEventBanner';
+import { useEventLeft } from '@/hooks/useEventLeft';
 import { useSecondOrder } from '@/hooks/useSecondOrder';
 import type { GiftItem } from '@/lib/jache/gift';
 
@@ -25,6 +26,7 @@ export default function MenuPage() {
   const [closedMsg, setClosedMsg] = useState<string | null>(null);
   const cart = useJacheCart();
   const secondOn = useSecondOrder();
+  const eventLeft = useEventLeft();
   const chipRow = useRef<HTMLDivElement>(null);
 
   const load = useCallback(() => {
@@ -87,7 +89,7 @@ export default function MenuPage() {
       <header className="mx-auto max-w-3xl px-5 pb-3 pt-8">
         <p className="text-sm font-semibold text-brand-dark">포장 주문</p>
         <h1 className="mt-1 text-[28px] font-extrabold tracking-tight">올때만두</h1>
-        <DangolEventBanner className="mt-4" items={cats?.flatMap((c) => c.items) ?? []} onPick={(it) => setSheet(it)} />
+        <DangolEventBanner className="mt-4" items={cats?.flatMap((c) => c.items) ?? []} onPick={(it) => setSheet(it)} left={eventLeft} />
         {closedMsg && <p className="mt-3 inline-block rounded-full bg-zinc-900 px-3 py-1 text-sm font-medium text-white">{closedMsg}</p>}
         {cart.hydrated && cart.count === 0 && <GiftMeter payTotal={0} gift={gift} empty className="mt-3" />}
         {cart.hydrated && cart.count === 0 && secondOn && <SecondOrderLine className="mt-1.5" />}

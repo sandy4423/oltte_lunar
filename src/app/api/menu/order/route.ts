@@ -4,6 +4,8 @@
  * 휴대폰은 인증 쿠키에서만 읽는다. 금액은 서버가 지금 메뉴판 + 할인 규칙으로 다시 계산한다.
  * 응답: { orderId, token, amount, orderName, clientKey, simulate }
  */
+import { choiceFreeUsedToday } from '@/lib/jache/choiceFree.server';
+import { CHOICE_FREE_RULES } from '@/lib/jache/discounts';
 import { NextRequest, NextResponse } from 'next/server';
 import { getSessionPhone } from '@/lib/orderAccess.server';
 import { setRemember } from '@/lib/jache/remember.server';
@@ -68,7 +70,9 @@ export async function POST(req: NextRequest) {
   const promo = typeof body?.promo === 'string' && /^[a-z0-9]{2,20}$/.test(body.promo) ? body.promo : null;
   // 2번째 주문 할인: 자격은 서버가 DB 에서 다시 판정 (브라우저 값은 받지 않음)
   const second = await secondOrderForPhone(phone, isTestMode());
-  const priced = priceCart(body?.lines, catalog.menu, promo, catalog.gift, undefined, second);
+  // 한정 행사(전골 칼국수 20그릇 등): 오늘 이미 나간 개수. 조회 실패면 한정 수량을 다 쓴 것으로 본다
+  const used = (await choiceFreeUsedToday()) ?? Object.fromEntries(CHOICE_FREE_RULES.map((r) => [r.id, r.limitUnits ?? 0]));
+  const priced = priceCart(body?.lines, catalog.menu, promo, catalog.gift, undefined, second, used);
   if (!priced.ok) return bad(priced.error, 409);
 
   // 주문 만들기 횟수 제한 (시험 모드는 운영 DB 를 쓰지 않으므로 건너뜀)

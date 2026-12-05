@@ -3,7 +3,7 @@
  * 받는 것: 상품 id·수량·선택지 id·선택지 수량. 값은 지금 토스포스 메뉴판(카탈로그) + discounts.ts 로 다시 계산한다.
  */
 import type { MenuCategory, MenuItem } from './types';
-import { discountsFor } from './discounts';
+import { CHOICE_FREE_RULES, discountsFor } from './discounts';
 import { giftLine, giftStatus, type GiftItem } from './gift';
 import { applySecondOrder } from './secondOrder';
 
@@ -49,7 +49,11 @@ const MAX_TOTAL = 500_000;
 
 type Result = { ok: true; value: PricedCart } | { ok: false; error: string };
 
-export function priceCart(rawLines: unknown, menu: MenuCategory[], promo: string | null = null, gift: GiftItem | null = null, now?: Date, secondOrder = false): Result {
+/**
+ * choiceFreeUsed = {규칙 id: 오늘 이미 결제된 무료 개수}. 규칙에 limitUnits 가 있으면 남은 개수까지만 할인하고,
+ * 넘는 몫은 같은 상품을 할인 없는 줄로 따로 나눈다(포스에도 두 줄로 찍힘).
+ */
+export function priceCart(rawLines: unknown, menu: MenuCategory[], promo: string | null = null, gift: GiftItem | null = null, now?: Date, secondOrder = false, choiceFreeUsed: Record<string, number> = {}): Result {
   if (!Array.isArray(rawLines) || rawLines.length === 0) return { ok: false, error: '담은 메뉴가 없어요' };
   if (rawLines.length > MAX_LINES) return { ok: false, error: '한 번에 담을 수 있는 메뉴가 너무 많아요' };
 
@@ -104,6 +108,31 @@ export function priceCart(rawLines: unknown, menu: MenuCategory[], promo: string
       lineDiscount: unitDiscount * qty,
       lineTotal: (unitList - unitDiscount) * qty,
     });
+  }
+
+  // 한정 수량 자르기 (전골 이벤트 20그릇 등)
+  for (const r of CHOICE_FREE_RULES) {
+    if (r.limitUnits == null) continue;
+    let left = Math.max(0, r.limitUnits - (choiceFreeUsed[r.id] ?? 0));
+    for (let i = 0; i < lines.length; i++) {
+      const l = lines[i];
+      const d = l.discounts.find((x) => x.title === r.title);
+      if (!d) continue;
+      const keep = Math.min(left, l.qty);
+      left -= keep;
+      if (keep === l.qty) continue;
+      const plainDiscounts = l.discounts.filter((x) => x !== d);
+      const plainUnit = Math.max(0, l.unitDiscount - d.amountPerUnit);
+      const restQty = l.qty - keep;
+      const plain: PricedLine = { ...l, qty: restQty, discounts: plainDiscounts, unitDiscount: plainUnit, lineList: l.unitList * restQty, lineDiscount: plainUnit * restQty, lineTotal: (l.unitList - plainUnit) * restQty };
+      if (keep === 0) {
+        lines[i] = plain;
+      } else {
+        lines[i] = { ...l, qty: keep, lineList: l.unitList * keep, lineDiscount: l.unitDiscount * keep, lineTotal: (l.unitList - l.unitDiscount) * keep };
+        lines.splice(i + 1, 0, plain);
+        i++;
+      }
+    }
   }
 
   // 증정: 손님이 내는 음식값이 기준 이상이면 서버가 제로식혜 1개를 붙인다 (손님이 보낸 줄에 gift 표시가 있어도 위에서 일반 상품으로만 계산됨)
