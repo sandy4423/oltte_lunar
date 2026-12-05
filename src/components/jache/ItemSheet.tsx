@@ -19,7 +19,15 @@ const groupCount = (p: Picked, g: MenuOptionGroup) => Object.keys(p[g.id] ?? {})
 const groupMet = (p: Picked, g: MenuOptionGroup) => !g.required || groupCount(p, g) >= Math.max(1, g.min);
 
 export function ItemSheet({ item, onClose, onAdd }: Props) {
-  const [picked, setPicked] = useState<Picked>({});
+  // 선택지 무료 행사 중이면 그 선택지를 미리 골라 둔다 (사장님 12-05 「전골 주문하면 칼국수 하나 자동으로 들어가고」) — 손님이 「안받기」로 바꿀 수는 있다
+  const [picked, setPicked] = useState<Picked>(() => {
+    const p: Picked = {};
+    for (const g of item.optionGroups) {
+      const c = g.choices.find((x) => !x.soldOut && x.price > 0 && isFreeChoice({ itemId: item.id, title: item.title }, x.title));
+      if (c) p[g.id] = { [c.id]: 1 };
+    }
+    return p;
+  });
   const [qty, setQty] = useState(1);
   const [shake, setShake] = useState<string | null>(null);
   const groupRefs = useRef<Record<string, HTMLElement | null>>({});
