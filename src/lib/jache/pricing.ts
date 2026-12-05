@@ -89,7 +89,7 @@ export function priceCart(rawLines: unknown, menu: MenuCategory[], promo: string
     }
 
     const unitList = item.price + choices.reduce((s, c) => s + c.price * c.qty, 0);
-    const ds = discountsFor({ itemId: item.id, title: item.title }, unitList, undefined, promo);
+    const ds = discountsFor({ itemId: item.id, title: item.title, choices }, unitList, now, promo);
     const unitDiscount = Math.min(ds.reduce((s, d) => s + d.amountPerUnit, 0), unitList);
     lines.push({
       itemId: item.id,

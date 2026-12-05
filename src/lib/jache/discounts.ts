@@ -12,6 +12,10 @@
  *  - 2번째 주문 할인(SECOND_ORDER_*): 번호당 딱 한 번, 주문 전체에서 1,000원 (기간 안, 사장님 2026-11-26 「자체앱 2번째 주문 1,000원 할인 (손님당 1번)」, 2주)
  *    · 자격 판정·금액 분배는 secondOrder.ts (서버가 DB 로 다시 판정). 증정(gift.ts) 기준 금액은 이 할인 「전」 값으로 본다
  *
+ *  - 선택지 무료(CHOICE_FREE_RULES): 기간 안에 그 상품에서 고른 선택지 1개 값을 깎는다
+ *    · 전골 이벤트 칼국수 무료: 2026-12-05 하루, 시원·얼큰 만두전골에서 「칼국수 사리」 고르면 전골 1개당 사리 1개(2,000원) 무료
+ *      (사장님 12-05 「오늘 하루 자체 앱으로 주문 시 전골 하나당 칼국수 하나 무료」, 맥15 #h9f24). 포스엔 전골 줄에 칼국수 사리 + 할인 줄로 찍힌다
+ *
  * 앞으로 단골 이벤트 등을 더할 때: DISCOUNT_RULES·PERCENT_RULES 에 규칙을 추가한다. 할인·무료는 사장님 승인 뒤에만.
  * 클라이언트에서도 import 하므로 서버 전용 코드를 넣지 않는다.
  */
@@ -39,6 +43,44 @@ export const DISCOUNT_RULES: DiscountRule[] = [
     amountPerUnit: 1000,
   },
 ];
+
+export interface ChoiceFreeRule {
+  id: string;
+  title: string;
+  itemIds: string[];
+  itemTitles: string[];
+  /** 무료로 줄 선택지 이름 */
+  choiceTitles: string[];
+  /** 상품 1개당 무료 선택지 수 */
+  freePerUnit: number;
+  start: string;
+  end: string;
+}
+
+export const CHOICE_FREE_RULES: ChoiceFreeRule[] = [
+  {
+    id: 'jeongol-kalguksu-1205',
+    title: '전골 이벤트 칼국수 무료',
+    itemIds: ['9499024', '9499086'],
+    itemTitles: ['시원 만두전골 (비조리)', '얼큰 만두전골 (비조리)'],
+    choiceTitles: ['칼국수 사리'],
+    freePerUnit: 1,
+    start: '2026-12-05T00:00:00+09:00',
+    end: '2026-12-06T00:00:00+09:00',
+  },
+];
+
+type ChoiceLite = { title: string; price: number; qty: number };
+
+export function activeChoiceFreeRules(item: { itemId: string; title: string }, now: Date = new Date()): ChoiceFreeRule[] {
+  const t = now.getTime();
+  return CHOICE_FREE_RULES.filter((r) => t >= Date.parse(r.start) && t < Date.parse(r.end) && (r.itemIds.includes(item.itemId) || r.itemTitles.includes(item.title)));
+}
+
+/** 이 선택지가 지금 무료 대상인가 (화면 「1개 무료」 표시용) */
+export function isFreeChoice(item: { itemId: string; title: string }, choiceTitle: string, now?: Date): boolean {
+  return activeChoiceFreeRules(item, now).some((r) => r.choiceTitles.includes(choiceTitle));
+}
 
 /** 2번째 주문 할인 — 끄는 법: ENABLED=false 로 배포하거나 END 를 앞당긴다 (둘 다 화면 문구와 할인이 같이 사라진다) */
 export const SECOND_ORDER_ENABLED = true;
@@ -94,12 +136,24 @@ export interface AppliedDiscount {
  * 상품 1개에 붙는 할인 목록.
  * unitList(1개 정가 = 기본가 + 선택지)를 주면 기간 중인 퍼센트 할인도 붙인다 — 세트할인 뺀 값 기준.
  */
-export function discountsFor(item: { itemId: string; title: string }, unitList?: number, now?: Date, code?: string | null): AppliedDiscount[] {
+export function discountsFor(item: { itemId: string; title: string; choices?: ChoiceLite[] }, unitList?: number, now?: Date, code?: string | null): AppliedDiscount[] {
   const fixed: AppliedDiscount[] = DISCOUNT_RULES.filter((r) => r.itemIds.includes(item.itemId) || r.itemTitles.includes(item.title)).map((r) => ({
     ruleId: r.id,
     title: r.title,
     amountPerUnit: r.amountPerUnit,
   }));
+  // 선택지 무료 — 고른 선택지가 있을 때만 그 값만큼 (안 고르면 0)
+  for (const r of activeChoiceFreeRules(item, now)) {
+    let left = r.freePerUnit;
+    let amt = 0;
+    for (const c of item.choices ?? []) {
+      if (left <= 0 || !r.choiceTitles.includes(c.title) || c.price <= 0) continue;
+      const n = Math.min(left, c.qty);
+      amt += c.price * n;
+      left -= n;
+    }
+    if (amt > 0) fixed.push({ ruleId: r.id, title: r.title, amountPerUnit: amt });
+  }
   if (unitList == null) return fixed;
   let rest = Math.max(0, unitList - fixed.reduce((s, d) => s + d.amountPerUnit, 0));
   const out = [...fixed];
@@ -116,11 +170,14 @@ export function discountsFor(item: { itemId: string; title: string }, unitList?:
 }
 
 /** 상품 1개당 할인 합계 (unitList 를 주면 퍼센트 할인 포함) */
-export function unitDiscountFor(item: { itemId: string; title: string }, unitList?: number): number {
+export function unitDiscountFor(item: { itemId: string; title: string; choices?: ChoiceLite[] }, unitList?: number): number {
   return discountsFor(item, unitList).reduce((s, d) => s + d.amountPerUnit, 0);
 }
 
 /** 화면에 빨간 글씨로 보일 할인 이름들 */
-export function discountTitles(item: { itemId: string; title: string }, unitList?: number): string[] {
-  return discountsFor(item, unitList).map((d) => d.title);
+export function discountTitles(item: { itemId: string; title: string; choices?: ChoiceLite[] }, unitList?: number): string[] {
+  const t = discountsFor(item, unitList).map((d) => d.title);
+  // 메뉴 카드·창 머리(선택지 모름)에는 진행 중인 선택지 무료 행사 이름도 보여 준다
+  if (!item.choices) for (const r of activeChoiceFreeRules(item)) if (!t.includes(r.title)) t.push(r.title);
+  return t;
 }

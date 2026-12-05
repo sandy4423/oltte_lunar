@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Check, Minus, Plus, X } from 'lucide-react';
 import type { CartChoice, CartLine, MenuItem, MenuOptionGroup } from '@/lib/jache/types';
 import { lineKey, won } from '@/lib/jache/cart';
-import { discountTitles, unitDiscountFor } from '@/lib/jache/discounts';
+import { discountTitles, isFreeChoice, unitDiscountFor } from '@/lib/jache/discounts';
 import { Price } from './Price';
 
 type Picked = Record<string, Record<string, number>>; // optionId -> choiceId -> qty
@@ -64,7 +64,7 @@ export function ItemSheet({ item, onClose, onAdd }: Props) {
   );
 
   const unitList = item.price + choices.reduce((s, c) => s + c.price * c.qty, 0);
-  const unit = unitList - Math.min(unitDiscountFor({ itemId: item.id, title: item.title }, unitList), unitList);
+  const unit = unitList - Math.min(unitDiscountFor({ itemId: item.id, title: item.title, choices }, unitList), unitList);
   const baseDiscount = Math.min(unitDiscountFor({ itemId: item.id, title: item.title }, item.price), item.price);
 
   const submit = () => {
@@ -153,7 +153,11 @@ export function ItemSheet({ item, onClose, onAdd }: Props) {
                             {on && <Check className="h-4 w-4" strokeWidth={3} />}
                           </span>
                           <span className="flex-1 text-[15px] font-medium text-zinc-900">{c.title}</span>
-                          <span className="text-sm text-zinc-500">{c.soldOut ? '품절' : c.price > 0 ? `+${won(c.price)}` : ''}</span>
+                          {!c.soldOut && c.price > 0 && isFreeChoice({ itemId: item.id, title: item.title }, c.title) ? (
+                            <span className="text-sm font-semibold text-red-600">1개 무료</span>
+                          ) : (
+                            <span className="text-sm text-zinc-500">{c.soldOut ? '품절' : c.price > 0 ? `+${won(c.price)}` : ''}</span>
+                          )}
                         </button>
                         {on && c.qtyEnabled && (
                           <Stepper small value={q} min={1} max={c.maxQty} onChange={(v) => setChoiceQty(g, c.id, v)} />
