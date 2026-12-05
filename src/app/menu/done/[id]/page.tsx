@@ -4,7 +4,9 @@ import { notFound } from 'next/navigation';
 import { orderStore, verifyOrderTokenFor, isOrderId } from '@/lib/jache/orderStore.server';
 import { won } from '@/lib/jache/cart';
 import { SecondOrderLine } from '@/components/jache/SecondOrderLine';
-import { secondOrderForPhone } from '@/lib/jache/secondOrder.server';
+import { paidCountForPhone, secondOrderForPhone } from '@/lib/jache/secondOrder.server';
+import { ThirdGiftLine } from '@/components/jache/ThirdGiftLine';
+import { thirdGiftWindowOpen } from '@/lib/jache/gift';
 
 export const dynamic = 'force-dynamic';
 
@@ -21,6 +23,9 @@ export default async function DonePage({ params, searchParams }: { params: { id:
   const refunded = cancelled && !!o.paidAt;
   // 첫 주문이면 다음 주문 할인 안내 (이 주문 포함 결제된 주문이 정확히 1건이고 아직 안 쓴 번호)
   const nextSecond = cancelled ? null : await secondOrderForPhone(o.phone, o.test);
+  // 결제된 주문이 1·2건이면 「3번째 주문엔 제로식혜」 안내 (맥15 #he917 「손님 주문 유도」)
+  const paidN = cancelled || !thirdGiftWindowOpen() ? null : await paidCountForPhone(o.phone, o.test);
+  const nextThird = paidN === 1 || paidN === 2;
   const sent = o.status === 'POS_OK';
   const shortNo = o.orderNumber.replace(/^테스트-/, '');
 
@@ -68,6 +73,7 @@ export default async function DonePage({ params, searchParams }: { params: { id:
         </section>
 
         {nextSecond && <SecondOrderLine next className="mt-4 justify-center" />}
+        {nextThird && <ThirdGiftLine next className={`${nextSecond ? 'mt-1.5' : 'mt-4'} justify-center`} />}
 
         {/* 빙수 배너는 결제완료 화면에만 (사장님 11-19 「결제완료화면에만 배너 둬」) */}
         {!cancelled && <BingsuBanner variant={shortNo.length + (o.lines[0]?.qty ?? 0)} />}

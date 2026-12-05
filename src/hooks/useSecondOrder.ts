@@ -17,3 +17,19 @@ export function useSecondOrder(refreshKey: unknown = null): boolean {
   }, [refreshKey]);
   return eligible;
 }
+
+/** 3번째 주문 제로식혜 증정 대상인가 (같은 /api/menu/second 응답의 third). 번호를 모르면 false */
+export function useThirdGift(refreshKey: unknown = null): boolean {
+  const [third, setThird] = useState(false);
+  useEffect(() => {
+    let off = false;
+    fetch('/api/menu/second', { credentials: 'same-origin', cache: 'no-store' })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => !off && setThird(d?.third === true))
+      .catch(() => {});
+    return () => {
+      off = true;
+    };
+  }, [refreshKey]);
+  return third;
+}

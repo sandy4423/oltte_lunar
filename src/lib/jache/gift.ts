@@ -58,7 +58,7 @@ export function giftStatus(payTotal: number, gift: GiftItem | null | undefined, 
 }
 
 /** 증정 줄 — 포스에는 제로식혜 1개 + 전액 FIXED_AMOUNT 할인(세트할인 줄과 같은 모양)으로 들어간다. 합계는 그대로 */
-export function giftLine(gift: GiftItem): PricedLine {
+export function giftLine(gift: GiftItem, label: string = GIFT_LABEL): PricedLine {
   return {
     itemId: gift.itemId,
     title: gift.title,
@@ -67,10 +67,39 @@ export function giftLine(gift: GiftItem): PricedLine {
     choices: [],
     unitList: gift.price,
     unitDiscount: gift.price,
-    discounts: [{ title: GIFT_LABEL, amountPerUnit: gift.price }],
+    discounts: [{ title: label, amountPerUnit: gift.price }],
     lineList: gift.price,
     lineDiscount: gift.price,
     lineTotal: 0,
     gift: true,
   };
+}
+
+/* ───────── 3번째 주문 제로식혜 증정 (사장님 2026-12-05 「자체 앱 세 번째 주문 시 식혜 증정 이벤트」, 맥15 #he917) ─────────
+ * 번호(휴대폰)당 한 번: 결제 끝난 이전 주문이 정확히 2건이면 이번(3번째) 주문에 제로식혜 1개. 금액 조건 없음.
+ * 같은 주문이 15,000원 이상 증정과 겹치면 1개만 (15,000원 증정 줄 그대로). 기간은 2번째 주문 할인과 같이 12/10까지.
+ * 끄는 법: THIRD_GIFT_ENABLED=false 또는 THIRD_GIFT_END 를 앞당긴다 (화면 문구·증정 같이 사라짐)
+ */
+export const THIRD_GIFT_ENABLED = true;
+export const THIRD_GIFT_START = '2026-12-05T00:00:00+09:00';
+export const THIRD_GIFT_END = '2026-12-11T00:00:00+09:00';
+export const THIRD_GIFT_LABEL = '3번째 주문 증정';
+export const THIRD_GIFT_UNTIL_LABEL = '12/10까지';
+
+const PAID_STATES = ['PAID', 'POS_SENDING', 'POS_OK', 'POS_FAILED'];
+
+export function thirdGiftWindowOpen(now: Date = new Date()): boolean {
+  if (!THIRD_GIFT_ENABLED) return false;
+  const t = now.getTime();
+  return t >= Date.parse(THIRD_GIFT_START) && t < Date.parse(THIRD_GIFT_END);
+}
+
+/** 결제 끝난 이전 주문 수 (시험은 시험끼리) */
+export function paidOrderCount(prior: { status: string; test: boolean }[], test: boolean): number {
+  return prior.filter((o) => o.test === test && PAID_STATES.includes(o.status)).length;
+}
+
+/** 이번 주문이 3번째 주문 증정 대상인가 */
+export function thirdGiftEligible(prior: { status: string; test: boolean }[], test: boolean, now?: Date): boolean {
+  return thirdGiftWindowOpen(now) && paidOrderCount(prior, test) === 2;
 }

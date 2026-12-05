@@ -1,6 +1,7 @@
 /** 2번째 주문 할인 — DB 조회 쪽 (서버 전용). 판정 규칙은 secondOrder.ts */
 import { orderStore, type JacheOrder } from './orderStore.server';
 import { secondOrderEligible, usedSecondOrder } from './secondOrder';
+import { paidOrderCount, thirdGiftEligible } from './gift';
 
 /** 이 번호가 지금 2번째 주문 할인 대상인가. 조회가 실패하면 false (할인을 못 줄 뿐 주문은 막지 않는다) */
 export async function secondOrderForPhone(phone: string, test: boolean, now?: Date): Promise<boolean> {
@@ -24,5 +25,24 @@ export async function secondOrderStillOpen(order: JacheOrder): Promise<boolean> 
   } catch (e) {
     console.error('[jache] 2번째 주문 재확인 실패', e instanceof Error ? e.message : e);
     return true; // 조회가 안 돼도 결제는 막지 않는다
+  }
+}
+
+/** 3번째 주문 증정 대상인가 (조회 실패면 false) */
+export async function thirdGiftForPhone(phone: string, test: boolean, now?: Date): Promise<boolean> {
+  try {
+    return thirdGiftEligible(await orderStore().listByPhone(phone), test, now);
+  } catch (e) {
+    console.error('[jache] 3번째 주문 자격 조회 실패', e instanceof Error ? e.message : e);
+    return false;
+  }
+}
+
+/** 결제 끝난 주문 수 (조회 실패면 null) — 완료 화면 「다음 혜택」 안내용 */
+export async function paidCountForPhone(phone: string, test: boolean): Promise<number | null> {
+  try {
+    return paidOrderCount(await orderStore().listByPhone(phone), test);
+  } catch {
+    return null;
   }
 }

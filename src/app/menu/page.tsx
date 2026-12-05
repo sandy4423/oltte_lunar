@@ -14,7 +14,8 @@ import { GiftMeter } from '@/components/jache/GiftMeter';
 import { SecondOrderLine } from '@/components/jache/SecondOrderLine';
 import { DangolEventBanner } from '@/components/jache/DangolEventBanner';
 import { useEventLeft } from '@/hooks/useEventLeft';
-import { useSecondOrder } from '@/hooks/useSecondOrder';
+import { useSecondOrder, useThirdGift } from '@/hooks/useSecondOrder';
+import { ThirdGiftLine } from '@/components/jache/ThirdGiftLine';
 import type { GiftItem } from '@/lib/jache/gift';
 
 export default function MenuPage() {
@@ -26,6 +27,7 @@ export default function MenuPage() {
   const [closedMsg, setClosedMsg] = useState<string | null>(null);
   const cart = useJacheCart();
   const secondOn = useSecondOrder();
+  const thirdOn = useThirdGift();
   const eventLeft = useEventLeft();
   const chipRow = useRef<HTMLDivElement>(null);
 
@@ -93,6 +95,7 @@ export default function MenuPage() {
         {closedMsg && <p className="mt-3 inline-block rounded-full bg-zinc-900 px-3 py-1 text-sm font-medium text-white">{closedMsg}</p>}
         {cart.hydrated && cart.count === 0 && <GiftMeter payTotal={0} gift={gift} empty className="mt-3" />}
         {cart.hydrated && cart.count === 0 && secondOn && <SecondOrderLine className="mt-1.5" />}
+        {cart.hydrated && cart.count === 0 && thirdOn && <ThirdGiftLine className="mt-1.5" />}
       </header>
 
       {cats && (
@@ -146,6 +149,7 @@ export default function MenuPage() {
           <div className="mx-auto max-w-3xl px-5 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
             <GiftMeter payTotal={cart.total} gift={gift} className="mb-2.5" />
             {secondOn && <SecondOrderLine className="-mt-1 mb-2.5" />}
+            {thirdOn && <ThirdGiftLine className="-mt-1 mb-2.5" />}
             <Link
               href="/menu/checkout"
               className="flex h-14 items-center justify-between rounded-2xl bg-brand-dark px-5 text-base font-bold text-white transition active:scale-[0.99]"

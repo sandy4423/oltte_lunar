@@ -7,12 +7,13 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getSessionPhone } from '@/lib/orderAccess.server';
 import { getRemember } from '@/lib/jache/remember.server';
 import { isTestMode } from '@/lib/jache/config.server';
-import { secondOrderForPhone } from '@/lib/jache/secondOrder.server';
+import { secondOrderForPhone, thirdGiftForPhone } from '@/lib/jache/secondOrder.server';
 
 export const dynamic = 'force-dynamic';
 
 export async function GET(req: NextRequest) {
   const phone = getSessionPhone(req) ?? getRemember(req);
   const eligible = phone ? await secondOrderForPhone(phone, isTestMode()) : false;
-  return NextResponse.json({ eligible }, { headers: { 'Cache-Control': 'no-store' } });
+  const third = phone ? await thirdGiftForPhone(phone, isTestMode()) : false;
+  return NextResponse.json({ eligible, third }, { headers: { 'Cache-Control': 'no-store' } });
 }

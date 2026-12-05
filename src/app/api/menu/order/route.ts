@@ -15,7 +15,7 @@ import { fetchCatalogFresh } from '@/lib/tossplace';
 import { priceCart, orderName } from '@/lib/jache/pricing';
 import { REQUESTS, hhmm, kstNow, pickupState } from '@/lib/jache/cart';
 import { isTestMode, paymentsEnabled, tossKeys } from '@/lib/jache/config.server';
-import { secondOrderForPhone } from '@/lib/jache/secondOrder.server';
+import { secondOrderForPhone, thirdGiftForPhone } from '@/lib/jache/secondOrder.server';
 import { orderStore, orderToken } from '@/lib/jache/orderStore.server';
 
 export const dynamic = 'force-dynamic';
@@ -70,9 +70,10 @@ export async function POST(req: NextRequest) {
   const promo = typeof body?.promo === 'string' && /^[a-z0-9]{2,20}$/.test(body.promo) ? body.promo : null;
   // 2번째 주문 할인: 자격은 서버가 DB 에서 다시 판정 (브라우저 값은 받지 않음)
   const second = await secondOrderForPhone(phone, isTestMode());
+  const third = await thirdGiftForPhone(phone, isTestMode());
   // 한정 행사(전골 칼국수 20그릇 등): 오늘 이미 나간 개수. 조회 실패면 한정 수량을 다 쓴 것으로 본다
   const used = (await choiceFreeUsedToday()) ?? Object.fromEntries(CHOICE_FREE_RULES.map((r) => [r.id, r.limitUnits ?? 0]));
-  const priced = priceCart(body?.lines, catalog.menu, promo, catalog.gift, undefined, second, used);
+  const priced = priceCart(body?.lines, catalog.menu, promo, catalog.gift, undefined, second, used, third);
   if (!priced.ok) return bad(priced.error, 409);
 
   // 주문 만들기 횟수 제한 (시험 모드는 운영 DB 를 쓰지 않으므로 건너뜀)

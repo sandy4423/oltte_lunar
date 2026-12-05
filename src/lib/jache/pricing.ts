@@ -4,7 +4,7 @@
  */
 import type { MenuCategory, MenuItem } from './types';
 import { CHOICE_FREE_RULES, discountsFor } from './discounts';
-import { giftLine, giftStatus, type GiftItem } from './gift';
+import { THIRD_GIFT_LABEL, giftLine, giftStatus, type GiftItem } from './gift';
 import { applySecondOrder } from './secondOrder';
 
 export interface PricedChoice {
@@ -53,7 +53,7 @@ type Result = { ok: true; value: PricedCart } | { ok: false; error: string };
  * choiceFreeUsed = {규칙 id: 오늘 이미 결제된 무료 개수}. 규칙에 limitUnits 가 있으면 남은 개수까지만 할인하고,
  * 넘는 몫은 같은 상품을 할인 없는 줄로 따로 나눈다(포스에도 두 줄로 찍힘).
  */
-export function priceCart(rawLines: unknown, menu: MenuCategory[], promo: string | null = null, gift: GiftItem | null = null, now?: Date, secondOrder = false, choiceFreeUsed: Record<string, number> = {}): Result {
+export function priceCart(rawLines: unknown, menu: MenuCategory[], promo: string | null = null, gift: GiftItem | null = null, now?: Date, secondOrder = false, choiceFreeUsed: Record<string, number> = {}, thirdGift = false): Result {
   if (!Array.isArray(rawLines) || rawLines.length === 0) return { ok: false, error: '담은 메뉴가 없어요' };
   if (rawLines.length > MAX_LINES) return { ok: false, error: '한 번에 담을 수 있는 메뉴가 너무 많아요' };
 
@@ -137,6 +137,8 @@ export function priceCart(rawLines: unknown, menu: MenuCategory[], promo: string
 
   // 증정: 손님이 내는 음식값이 기준 이상이면 서버가 제로식혜 1개를 붙인다 (손님이 보낸 줄에 gift 표시가 있어도 위에서 일반 상품으로만 계산됨)
   if (giftStatus(lines.reduce((s, l) => s + l.lineTotal, 0), gift, now).eligible) lines.push(giftLine(gift!));
+  // 3번째 주문 증정: 위 15,000원 증정이 이미 붙었으면 1개만 (겹치면 1개). 증정 상품이 메뉴판에 없으면 없음
+  else if (thirdGift && gift) lines.push(giftLine(gift, THIRD_GIFT_LABEL));
 
   // 2번째 주문 할인(서버가 DB 로 자격 확인한 뒤 true) — 증정 판정 「뒤」에 붙인다: 증정 기준 15,000원은 이 할인 전 금액
   if (secondOrder) applySecondOrder(lines);

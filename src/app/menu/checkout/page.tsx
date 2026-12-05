@@ -14,9 +14,9 @@ import { getClientPromo } from '@/lib/jache/promo';
 import { discountTitles } from '@/lib/jache/discounts';
 import { GiftMeter } from '@/components/jache/GiftMeter';
 import { useJacheGift } from '@/hooks/useJacheGift';
-import { GIFT_LABEL, giftStatus } from '@/lib/jache/gift';
+import { GIFT_LABEL, THIRD_GIFT_LABEL, giftStatus } from '@/lib/jache/gift';
 import { SECOND_ORDER_AMOUNT, SECOND_ORDER_TITLE } from '@/lib/jache/discounts';
-import { useSecondOrder } from '@/hooks/useSecondOrder';
+import { useSecondOrder, useThirdGift } from '@/hooks/useSecondOrder';
 import { useEventLeft } from '@/hooks/useEventLeft';
 
 const PHONE_KEY = 'jache-phone-v1';
@@ -27,7 +27,7 @@ export default function CheckoutPage() {
   const cart = useJacheCart();
   const v = usePhoneVerification();
   const gift = useJacheGift();
-  const giftOn = giftStatus(cart.total, gift);
+  const giftBase = giftStatus(cart.total, gift);
   const [open, setOpen] = useState<OpenState | null>(null);
   const [pickup, setPickup] = useState<'now' | number | null>(null);
   // 픽업 — 기본은 「바로 픽업」(0), 「나중에 픽업」을 누르면 10·15·20분 뒤 (사장님 11-20 「기본은 항상 바로 픽업. 나중에픽업 버튼 눌러서 10분 15분 20분 버튼 따로 띄워」)
@@ -150,6 +150,10 @@ export default function CheckoutPage() {
   const listTotal = cart.lines.reduce((s, l) => s + lineListTotal(l), 0);
   // 2번째 주문 할인: 번호를 아는 손님만(기억·인증). 증정 기준(giftOn)은 이 할인 전 금액으로 본다. 실제 금액은 서버가 다시 계산
   const secondOn = useSecondOrder(v.isPhoneVerified ? v.phone : null);
+  // 3번째 주문 증정: 15,000원 증정과 겹치면 1개만 (서버 pricing.ts 와 같은 규칙)
+  const thirdOn = useThirdGift(v.isPhoneVerified ? v.phone : null);
+  const giftOn = giftBase.eligible || !gift || !thirdOn ? giftBase : { ...giftBase, eligible: true };
+  const giftLabel = giftBase.eligible ? GIFT_LABEL : THIRD_GIFT_LABEL;
   useEventLeft(); // 한정 행사가 다 나갔으면 화면 할인도 끈다 (다시 그리기용)
   const secondAmt = secondOn ? Math.min(SECOND_ORDER_AMOUNT, Math.max(0, cart.total - 1)) : 0;
   const payTotal = cart.total - secondAmt;
@@ -269,7 +273,7 @@ export default function CheckoutPage() {
                       <p className="text-base font-bold leading-snug text-zinc-900">{gift.title}</p>
                       <p className="mt-0.5 text-[13px] leading-snug text-zinc-500">1개</p>
                     </div>
-                    <Price className="text-base font-bold text-zinc-900" align="end" pay={0} list={gift.price} labels={[GIFT_LABEL]} />
+                    <Price className="text-base font-bold text-zinc-900" align="end" pay={0} list={gift.price} labels={[giftLabel]} />
                   </li>
                 )}
               </ul>
