@@ -6,7 +6,7 @@
 import type { MenuCategory, MenuChoice, MenuItem, MenuOptionGroup } from '@/lib/jache/types';
 import type { PricedLine } from '@/lib/jache/pricing';
 import { splitVat } from '@/lib/jache/pricing';
-import { applyJacheLayout } from '@/lib/jache/layout';
+import { applyJacheLayout, jacheOnlyState } from '@/lib/jache/layout';
 import { findGiftItem, type GiftItem } from '@/lib/jache/gift';
 
 const BASE = 'https://open-api.tossplace.com/api-public/openapi/v1';
@@ -105,7 +105,14 @@ function toGroup(o: RawOption): MenuOptionGroup {
 /** 카탈로그 → 손님용 메뉴. 순서는 카탈로그 그대로(카테고리 order → 상품 order). */
 export function sanitizeCatalog(raw: RawItem[], hidden: Set<string> = new Set()): MenuCategory[] {
   const cats = new Map<string, { order: number; cat: MenuCategory }>();
-  for (const it of raw.filter((r) => !excluded(r) && !hidden.has(r.id) && !hidden.has(r.category?.id)).sort((a, b) => a.order - b.order)) {
+  // 자체앱 전용 상품(layout.ts JACHE_ONLY)은 포스 「고객용 채널 노출」이 꺼져 있어도(키오스크·토스오더 숨김) 기간 안이면 보이고, 기간 밖이면 숨긴다
+  const shown = (r: RawItem) => {
+    const only = jacheOnlyState(r.title);
+    if (only === 'closed') return false;
+    if (only === 'open') return !hidden.has(r.category?.id);
+    return !hidden.has(r.id) && !hidden.has(r.category?.id);
+  };
+  for (const it of raw.filter((r) => !excluded(r) && shown(r)).sort((a, b) => a.order - b.order)) {
     const price = it.price?.priceValue ?? 0;
     const item: MenuItem = {
       id: it.id,

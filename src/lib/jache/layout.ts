@@ -28,11 +28,30 @@ interface LayoutCategory {
   items: Slot[];
 }
 
+/**
+ * 자체앱에서만 파는 상품 — 포스엔 「고객용 채널 노출」을 꺼서(키오스크·토스오더 안 보임) 만들고, 자체앱은 기간 안에만 보여 준다.
+ * 기간 밖이면 자체앱에서도 숨는다(주문 확정 때도 같은 기준이라 못 산다).
+ *  - 주말 온가족 세트 27,000: 쫄면류 2 + 교자 2 + 왕만두 1 (사장님 2026-12-12 「쫄면류2 + 교자류2 + 왕만두류, 13500*2 = 27000」
+ *    「토스포스에는 키오스크랑 토스오더에는 안보이게 하고 자체앱에만 만들어」). 12/12~12/13 「오늘 내일 한정」
+ */
+export const JACHE_ONLY: { title: string; start: string; end: string }[] = [
+  { title: '주말 온가족 세트', start: '2026-12-12T00:00:00+09:00', end: '2026-12-14T00:00:00+09:00' },
+];
+
+/** 'open' = 자체앱 전용·기간 안, 'closed' = 자체앱 전용·기간 밖, null = 일반 상품 */
+export function jacheOnlyState(title: string, now: Date = new Date()): 'open' | 'closed' | null {
+  const r = JACHE_ONLY.find((x) => x.title === title);
+  if (!r) return null;
+  const t = now.getTime();
+  return t >= Date.parse(r.start) && t < Date.parse(r.end) ? 'open' : 'closed';
+}
+
 export const JACHE_LAYOUT: LayoutCategory[] = [
   {
     id: 'set',
     title: '세트',
     items: [
+      { id: '19853859', title: '주말 온가족 세트' },
       { id: '18744444', title: '쫄우동 세트' },
       { id: '10054200', title: '쫄면세트 (1인 강력추천)' },
       { id: '18784689', title: '송도 불쫄면 세트 (1인)' },
