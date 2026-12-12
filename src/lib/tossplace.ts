@@ -85,19 +85,32 @@ function excluded(it: RawItem): boolean {
   return false;
 }
 
-function toChoice(c: RawChoice): MenuChoice {
+/**
+ * 단품이 품절이면 세트 속 같은 선택지도 품절 (2026-12-12 사장님 「자체앱도 재고 연동 실시간 다 돼 있는 거 맞지?」 점검).
+ * 포스는 재고 0 이면 단품만 품절로 바꾸고 세트 옵션(쫄우동 세트의 「교자 고기」, 온가족 세트의 「왕 찐빵」 등)은 그대로 둔다.
+ * 이름이 같으면 같은 상품으로 본다 — 앞의 [하루20판한정]·[매운만두] 같은 머리말은 떼고 비교. 음료는 이름이 달라 따로 잇는다.
+ */
+// 「제로식혜 1개 (무료)」(온가족 세트 필수 서비스)는 잇지 않는다 — 식혜가 떨어지면 세트 전체가 막히므로
+const CHOICE_ALIAS: Record<string, string> = { '제로식혜': '제로식혜 뚱캔' };
+const bareTitle = (s: string) => s.replace(/^\s*\[[^\]]*\]\s*/, '').trim();
+export function soldOutTitles(raw: RawItem[]): Set<string> {
+  return new Set(raw.filter((r) => r.state !== 'ON_SALE').map((r) => bareTitle(r.title)));
+}
+
+function toChoice(c: RawChoice, sold: Set<string>): MenuChoice {
+  const t = bareTitle(c.title);
   return {
     id: c.id,
     title: c.title,
     price: c.priceValue ?? 0,
-    soldOut: c.state !== 'ON_SALE',
+    soldOut: c.state !== 'ON_SALE' || sold.has(t) || sold.has(CHOICE_ALIAS[t] ?? ''),
     qtyEnabled: !!c.quantityEnabled && c.maxQuantity > 1,
     maxQty: Math.min(c.maxQuantity || 1, MAX_QTY_CAP),
   };
 }
 
-function toGroup(o: RawOption): MenuOptionGroup {
-  const choices = (o.choices ?? []).filter((c) => c.enabled).map(toChoice);
+function toGroup(o: RawOption, sold: Set<string>): MenuOptionGroup {
+  const choices = (o.choices ?? []).filter((c) => c.enabled).map((c) => toChoice(c, sold));
   const max = Math.max(1, Math.min(o.maxChoices || 1, choices.length || 1));
   return { id: o.id, title: o.title, required: !!o.required, min: o.required ? Math.max(1, o.minChoices) : 0, max, choices };
 }
@@ -105,6 +118,7 @@ function toGroup(o: RawOption): MenuOptionGroup {
 /** 카탈로그 → 손님용 메뉴. 순서는 카탈로그 그대로(카테고리 order → 상품 order). */
 export function sanitizeCatalog(raw: RawItem[], hidden: Set<string> = new Set()): MenuCategory[] {
   const cats = new Map<string, { order: number; cat: MenuCategory }>();
+  const sold = soldOutTitles(raw);
   // 자체앱 전용 상품(layout.ts JACHE_ONLY)은 포스 「고객용 채널 노출」이 꺼져 있어도(키오스크·토스오더 숨김) 기간 안이면 보이고, 기간 밖이면 숨긴다
   const shown = (r: RawItem) => {
     const only = jacheOnlyState(r.title);
@@ -122,7 +136,7 @@ export function sanitizeCatalog(raw: RawItem[], hidden: Set<string> = new Set())
       imageUrl: it.imageUrl,
       soldOut: it.state !== 'ON_SALE',
       labels: it.labels ?? [],
-      optionGroups: (it.options ?? []).filter((o) => o.enabled).map(toGroup).filter((g) => g.choices.length > 0),
+      optionGroups: (it.options ?? []).filter((o) => o.enabled).map((o) => toGroup(o, sold)).filter((g) => g.choices.length > 0),
     };
     const slot = cats.get(it.category.id) ?? { order: it.category.order, cat: { id: it.category.id, title: it.category.title, items: [] } };
     slot.cat.items.push(item);
