@@ -1,0 +1,176 @@
+/* /card (business-card QR page) only. Every selector is scoped under .oc so the order app is untouched.
+   Layers: grain 0, content 1, dock 30. */
+
+.oc {
+  --paper: #e2dbcf;
+  --paper-2: #ece6dc;
+  --ink: #171512;
+  --ink-2: #5a534a;
+  --line: rgba(23, 21, 18, 0.16);
+  --accent: #e8711c;
+  --ease: cubic-bezier(0.16, 1, 0.3, 1);
+  position: relative;
+  isolation: isolate;
+  background: var(--paper);
+  color: var(--ink);
+  word-break: keep-all;
+  -webkit-font-smoothing: antialiased;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* Paper grain, like the printed card. Fixed and inert so it never repaints on scroll. */
+.oc::before {
+  content: '';
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  opacity: 0.5;
+  mix-blend-mode: multiply;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='240'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .35  0 0 0 0 .3  0 0 0 0 .22  0 0 0 .16 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+.oc > header,
+.oc > main,
+.oc > footer {
+  position: relative;
+  z-index: 1;
+}
+
+.oc ::selection {
+  background: var(--accent);
+  color: #fff;
+}
+.oc a:focus-visible,
+.oc button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+.oc section[id] {
+  scroll-margin-top: 24px;
+}
+
+/* Wordmark: same heavy extended grotesque as the card front */
+.oc-display {
+  font-family: var(--font-oc-display), 'Arial Black', sans-serif;
+  font-variation-settings: 'wdth' 125;
+  font-stretch: 125%;
+}
+.oc-wordmark {
+  font-weight: 900;
+  line-height: 0.86;
+  letter-spacing: -0.035em;
+}
+
+/* Text link with a drawn underline */
+.oc-link {
+  background-image: linear-gradient(currentColor, currentColor);
+  background-repeat: no-repeat;
+  background-size: 100% 1px;
+  background-position: 0 100%;
+  padding-bottom: 3px;
+  transition: background-size 0.5s var(--ease), color 0.3s;
+}
+@media (hover: hover) {
+  .oc-link:hover {
+    background-size: 0% 1px;
+    background-position: 100% 100%;
+    color: var(--accent);
+  }
+  .oc-zoom img {
+    transition: transform 1.4s var(--ease);
+  }
+  .oc-zoom:hover img {
+    transform: scale(1.04);
+  }
+}
+
+.oc-strip {
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+}
+.oc-strip::-webkit-scrollbar {
+  display: none;
+}
+
+/* The card back, drawn as an object */
+.oc-bizcard {
+  aspect-ratio: 9 / 5;
+  background: #dfd8cc;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.55),
+    0 1px 1px rgba(70, 52, 28, 0.12),
+    0 14px 28px -14px rgba(70, 52, 28, 0.35),
+    0 44px 70px -36px rgba(70, 52, 28, 0.45);
+  transition: transform 0.9s var(--ease);
+}
+@media (min-width: 1024px) {
+  .oc-bizcard {
+    transform: rotate(-2.2deg);
+  }
+  .oc-bizcard:hover {
+    transform: rotate(0deg) translateY(-4px);
+  }
+}
+
+/* Motion. Everything below is skipped for people who ask for reduced motion. */
+@media (prefers-reduced-motion: no-preference) {
+  .oc-rise {
+    overflow: hidden;
+    padding-block: 0.04em;
+  }
+  .oc-rise > span {
+    display: block;
+    transform: translateY(108%);
+    animation: oc-rise 1.1s var(--ease) forwards;
+    animation-delay: calc(var(--i, 0) * 110ms + 80ms);
+  }
+  .oc-fade {
+    opacity: 0;
+    transform: translateY(14px);
+    animation: oc-fade 1s var(--ease) forwards;
+    animation-delay: calc(var(--i, 0) * 110ms + 80ms);
+  }
+  .oc-unveil {
+    clip-path: inset(100% 0 0 0);
+    animation: oc-unveil 1.2s var(--ease) forwards;
+    animation-delay: calc(var(--i, 0) * 110ms + 80ms);
+  }
+  .oc-unveil img {
+    transform: scale(1.14);
+    animation: oc-settle 1.9s var(--ease) forwards;
+    animation-delay: calc(var(--i, 0) * 110ms + 80ms);
+  }
+  .oc-js [data-reveal] {
+    opacity: 0;
+    transform: translateY(24px);
+    transition:
+      opacity 1s var(--ease),
+      transform 1s var(--ease);
+    transition-delay: calc(var(--i, 0) * 90ms);
+  }
+  .oc-js [data-reveal].is-in {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes oc-rise {
+  to {
+    transform: translateY(0);
+  }
+}
+@keyframes oc-fade {
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes oc-unveil {
+  to {
+    clip-path: inset(0 0 0 0);
+  }
+}
+@keyframes oc-settle {
+  to {
+    transform: scale(1);
+  }
+}
