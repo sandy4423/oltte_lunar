@@ -147,7 +147,7 @@ export default function MenuPage() {
       {cart.hydrated && cart.count > 0 && (
         <div className="fixed inset-x-0 bottom-0 z-40 border-t border-zinc-200 bg-white/95 backdrop-blur">
           <div className="mx-auto max-w-3xl px-5 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
-            <GiftMeter payTotal={cart.total} gift={gift} className="mb-2.5" />
+            <GiftMeter payTotal={cart.giftTotal} gift={gift} className="mb-2.5" />
             {secondOn && <SecondOrderLine className="-mt-1 mb-2.5" />}
             {thirdOn && <ThirdGiftLine className="-mt-1 mb-2.5" />}
             <Link

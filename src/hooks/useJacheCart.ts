@@ -2,7 +2,8 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import type { CartLine } from '@/lib/jache/types';
-import { cartCount, cartTotal } from '@/lib/jache/cart';
+import { cartCount, cartTotal, lineTotal } from '@/lib/jache/cart';
+import { giftBaseTotal } from '@/lib/jache/gift';
 
 const STORAGE_KEY = 'jache-cart-v1';
 
@@ -64,5 +65,5 @@ export function useJacheCart() {
   const remove = useCallback((key: string) => update((prev) => prev.filter((l) => l.key !== key)), [update]);
   const clear = useCallback(() => update(() => []), [update]);
 
-  return { lines, hydrated, add, setQty, remove, clear, count: cartCount(lines), total: cartTotal(lines) };
+  return { lines, hydrated, add, setQty, remove, clear, count: cartCount(lines), total: cartTotal(lines), giftTotal: giftBaseTotal(lines, lineTotal) };
 }

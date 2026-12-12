@@ -43,7 +43,7 @@ export const JACHE_ONLY: { title: string; start: string; end: string }[] = [
  *  - 주말 온가족 세트 면 1·면 2 = 쫄우동 (사장님 2026-12-12 「온가족세트 기본선택을 쫄우동으로 해놔 (원가율 더 좋으니)」)
  */
 export const JACHE_DEFAULT_CHOICES: Record<string, Record<string, string>> = {
-  '주말 온가족 세트': { '면 1': '쫄우동', '면 2': '쫄우동' },
+  '주말 온가족 세트': { '면 1': '쫄우동', '면 2': '쫄우동', '서비스 음료': '제로식혜 1개 (무료)' },
 };
 
 /** 'open' = 자체앱 전용·기간 안, 'closed' = 자체앱 전용·기간 밖, null = 일반 상품 */

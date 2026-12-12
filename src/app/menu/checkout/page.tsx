@@ -27,7 +27,7 @@ export default function CheckoutPage() {
   const cart = useJacheCart();
   const v = usePhoneVerification();
   const gift = useJacheGift();
-  const giftBase = giftStatus(cart.total, gift);
+  const giftBase = giftStatus(cart.giftTotal, gift);
   const [open, setOpen] = useState<OpenState | null>(null);
   const [pickup, setPickup] = useState<'now' | number | null>(null);
   // 픽업 — 기본은 「바로 픽업」(0), 「나중에 픽업」을 누르면 10·15·20분 뒤 (사장님 11-20 「기본은 항상 바로 픽업. 나중에픽업 버튼 눌러서 10분 15분 20분 버튼 따로 띄워」)
@@ -277,7 +277,7 @@ export default function CheckoutPage() {
                   </li>
                 )}
               </ul>
-              <GiftMeter payTotal={cart.total} gift={gift} className="mt-4 rounded-xl bg-[#FBFAF7] px-3 py-2.5" />
+              <GiftMeter payTotal={cart.giftTotal} gift={gift} className="mt-4 rounded-xl bg-[#FBFAF7] px-3 py-2.5" />
               {/* 합계: 할인은 브랜드색, 합계는 가장 크게 */}
               <div className="mt-4 space-y-1 border-t border-dashed border-zinc-200 pt-3">
                 {listTotal > cart.total && (

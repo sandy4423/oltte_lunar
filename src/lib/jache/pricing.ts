@@ -4,7 +4,7 @@
  */
 import type { MenuCategory, MenuItem } from './types';
 import { CHOICE_FREE_RULES, discountsFor } from './discounts';
-import { THIRD_GIFT_LABEL, giftLine, giftStatus, type GiftItem } from './gift';
+import { THIRD_GIFT_LABEL, giftBaseTotal, giftLine, giftStatus, type GiftItem } from './gift';
 import { applySecondOrder } from './secondOrder';
 
 export interface PricedChoice {
@@ -136,7 +136,7 @@ export function priceCart(rawLines: unknown, menu: MenuCategory[], promo: string
   }
 
   // 증정: 손님이 내는 음식값이 기준 이상이면 서버가 제로식혜 1개를 붙인다 (손님이 보낸 줄에 gift 표시가 있어도 위에서 일반 상품으로만 계산됨)
-  if (giftStatus(lines.reduce((s, l) => s + l.lineTotal, 0), gift, now).eligible) lines.push(giftLine(gift!));
+  if (giftStatus(giftBaseTotal(lines, (l) => l.lineTotal), gift, now).eligible) lines.push(giftLine(gift!));
   // 3번째 주문 증정: 위 15,000원 증정이 이미 붙었으면 1개만 (겹치면 1개). 증정 상품이 메뉴판에 없으면 없음
   else if (thirdGift && gift) lines.push(giftLine(gift, THIRD_GIFT_LABEL));
 

@@ -20,6 +20,16 @@ export const GIFT_LABEL = '15,000원 이상 증정';
 /** 증정 줄 표시 이름용 */
 export const GIFT_NAME = '제로식혜';
 
+/**
+ * 자기 옵션에 식혜가 들어 있는 상품 — 15,000원 증정 금액 셈에서 뺀다(식혜가 두 번 나가지 않게).
+ *  - 주말 온가족 세트: 「서비스 음료 — 제로식혜 1개 (무료)」 옵션 (사장님 2026-12-12 「온가족세트에만 식혜 드려」「옵션 맨 아래에 식혜 1개 무료옵션으로 둬」)
+ */
+export const GIFT_OWN_TITLES = ['주말 온가족 세트'];
+/** 15,000원 증정 기준 금액 = 손님이 내는 음식값 − 자기 식혜가 든 상품 값 */
+export function giftBaseTotal<T extends { title: string }>(lines: T[], total: (l: T) => number): number {
+  return lines.reduce((s, l) => s + (GIFT_OWN_TITLES.includes(l.title) ? 0 : total(l)), 0);
+}
+
 export interface GiftItem {
   itemId: string;
   title: string;
