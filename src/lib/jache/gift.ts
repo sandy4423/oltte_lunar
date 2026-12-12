@@ -12,7 +12,8 @@ import type { PricedLine } from './pricing';
 export const GIFT_SIKHYE_ENABLED = true;
 export const GIFT_SIKHYE_START = '2026-11-26T00:00:00+09:00';
 /** 끝 시각(미포함). null = 정해진 끝 없음 */
-export const GIFT_SIKHYE_END: string | null = null;
+// 사장님 2026-12-12 「15000원 증정행사는 즉시 종료해」 (온가족 세트는 옵션으로 식혜 1개 무료)
+export const GIFT_SIKHYE_END: string | null = '2026-12-12T10:31:00+09:00';
 /** 음식값(할인 뒤 손님이 내는 값, 증정 줄 제외)이 이 금액 이상이면 증정 */
 export const GIFT_THRESHOLD = 15000;
 /** 포스 주문서·화면에 찍히는 할인 이름 */
