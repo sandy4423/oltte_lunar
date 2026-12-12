@@ -6,6 +6,7 @@ import type { CartChoice, CartLine, MenuItem, MenuOptionGroup } from '@/lib/jach
 import { lineKey, won } from '@/lib/jache/cart';
 import { discountTitles, isFreeChoice, unitDiscountFor } from '@/lib/jache/discounts';
 import { Price } from './Price';
+import { JACHE_DEFAULT_CHOICES } from '@/lib/jache/layout';
 
 type Picked = Record<string, Record<string, number>>; // optionId -> choiceId -> qty
 
@@ -24,6 +25,13 @@ export function ItemSheet({ item, onClose, onAdd }: Props) {
     const p: Picked = {};
     for (const g of item.optionGroups) {
       const c = g.choices.find((x) => !x.soldOut && x.price > 0 && isFreeChoice({ itemId: item.id, title: item.title }, x.title));
+      if (c) p[g.id] = { [c.id]: 1 };
+    }
+    // 미리 골라 둘 선택지 (layout.ts JACHE_DEFAULT_CHOICES — 예: 온가족 세트 면 = 쫄우동)
+    const defaults = JACHE_DEFAULT_CHOICES[item.title] ?? {};
+    for (const g of item.optionGroups) {
+      if (p[g.id] || !defaults[g.title]) continue;
+      const c = g.choices.find((x) => !x.soldOut && x.title === defaults[g.title]);
       if (c) p[g.id] = { [c.id]: 1 };
     }
     return p;

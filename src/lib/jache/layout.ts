@@ -38,6 +38,14 @@ export const JACHE_ONLY: { title: string; start: string; end: string }[] = [
   { title: '주말 온가족 세트', start: '2026-12-12T00:00:00+09:00', end: '2026-12-14T00:00:00+09:00' },
 ];
 
+/**
+ * 자체앱 창을 열 때 미리 골라 둘 선택지 (상품 이름 → 옵션 묶음 이름 → 선택지 이름). 손님이 바꿀 수 있다.
+ *  - 주말 온가족 세트 면 1·면 2 = 쫄우동 (사장님 2026-12-12 「온가족세트 기본선택을 쫄우동으로 해놔 (원가율 더 좋으니)」)
+ */
+export const JACHE_DEFAULT_CHOICES: Record<string, Record<string, string>> = {
+  '주말 온가족 세트': { '면 1': '쫄우동', '면 2': '쫄우동' },
+};
+
 /** 'open' = 자체앱 전용·기간 안, 'closed' = 자체앱 전용·기간 밖, null = 일반 상품 */
 export function jacheOnlyState(title: string, now: Date = new Date()): 'open' | 'closed' | null {
   const r = JACHE_ONLY.find((x) => x.title === title);
