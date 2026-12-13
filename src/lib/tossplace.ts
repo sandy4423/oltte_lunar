@@ -92,7 +92,8 @@ function excluded(it: RawItem): boolean {
  */
 // 「제로식혜 1개 (무료)」(온가족 세트 필수 서비스)는 잇지 않는다 — 식혜가 떨어지면 세트 전체가 막히므로
 const CHOICE_ALIAS: Record<string, string> = { '제로식혜': '제로식혜 뚱캔' };
-const bareTitle = (s: string) => s.replace(/^\s*\[[^\]]*\]\s*/, '').trim();
+// 뒤의 (…) 도 뗀다 — 온가족 세트 「쫄우동 (따로 포장)」「쫄우동 (한 그릇 포장, …)」 = 단품 「쫄우동」 (2026-12-13)
+const bareTitle = (s: string) => s.replace(/^\s*\[[^\]]*\]\s*/, '').replace(/\s+\([^)]*\)\s*$/, '').trim();
 export function soldOutTitles(raw: RawItem[]): Set<string> {
   return new Set(raw.filter((r) => r.state !== 'ON_SALE').map((r) => bareTitle(r.title)));
 }
