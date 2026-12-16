@@ -75,6 +75,15 @@ export async function POST(req: NextRequest) {
   const used = (await choiceFreeUsedToday()) ?? Object.fromEntries(CHOICE_FREE_RULES.map((r) => [r.id, r.limitUnits ?? 0]));
   const priced = priceCart(body?.lines, catalog.menu, promo, catalog.gift, undefined, second, used, third);
   if (!priced.ok) return bad(priced.error, 409);
+  // 한정 수량 상품(비 올때 만두 전골 세트 오늘 10세트 등): 장바구니 수량이 남은 개수를 넘으면 막는다
+  {
+    const { jacheLimitLeft } = await import('@/lib/jache/limit.server');
+    const left = await jacheLimitLeft();
+    for (const [title, n] of Array.from(left)) {
+      const want = priced.value.lines.filter((l) => l.title === title).reduce((s, l) => s + l.qty, 0);
+      if (want > n) return bad(n > 0 ? `${title}는 오늘 ${n}세트 남았어요. 수량을 줄여 주세요` : `${title}는 오늘 준비한 수량이 다 나갔어요`, 409);
+    }
+  }
 
   // 주문 만들기 횟수 제한 (시험 모드는 운영 DB 를 쓰지 않으므로 건너뜀)
   if (!isTestMode()) {

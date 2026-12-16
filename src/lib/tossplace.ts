@@ -168,7 +168,8 @@ async function fetchHidden(): Promise<Set<string>> {
 export async function fetchMenu(): Promise<{ categories: MenuCategory[]; gift: GiftItem | null }> {
   const [raw, hidden] = await Promise.all([tossplaceFetch<RawItem[]>('/catalog/items', { next: { revalidate: 60 } }), fetchHidden()]);
   // 자체앱 전용 카테고리 배치 (포스 카테고리는 그대로) — src/lib/jache/layout.ts
-  return { categories: applyJacheLayout(sanitizeCatalog(raw, hidden)), gift: findGiftItem(raw) };
+  const { jacheLimitLeft, applyJacheLimits } = await import('@/lib/jache/limit.server');
+  return { categories: applyJacheLimits(applyJacheLayout(sanitizeCatalog(raw, hidden)), await jacheLimitLeft()), gift: findGiftItem(raw) };
 }
 
 /** 주문 확정용 — 캐시 없이 지금 메뉴판 (품절 즉시 반영). 포스 주문의 itemPrice 를 위해 원본 가격 칸도 돌려준다 */
@@ -185,7 +186,9 @@ export async function fetchCatalogFresh(): Promise<{ menu: MenuCategory[]; price
       taxInclusive: true,
     });
   }
-  return { menu: applyJacheLayout(sanitizeCatalog(raw, hidden)), priceMeta, gift: findGiftItem(raw) };
+  // 한정 수량(오늘 10세트 등)이 다 나갔으면 주문 확정에서도 품절 — src/lib/jache/limit.server.ts
+  const { jacheLimitLeft, applyJacheLimits } = await import('@/lib/jache/limit.server');
+  return { menu: applyJacheLimits(applyJacheLayout(sanitizeCatalog(raw, hidden)), await jacheLimitLeft()), priceMeta, gift: findGiftItem(raw) };
 }
 
 /* ───────── 포스 주문 생성 ───────── */
