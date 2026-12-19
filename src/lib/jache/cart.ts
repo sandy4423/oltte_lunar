@@ -32,6 +32,18 @@ export const cartCount = (lines: CartLine[]) => lines.reduce((s, l) => s + l.qty
 /** 요청 칩 (서버도 이 목록만 받는다) */
 export const REQUESTS = ['단무지 안 주셔도 돼요', '젓가락 안 주셔도 돼요'] as const; // 사장님 11-19 「없어도 돼요 말고 안 주셔도 돼요로 해」. 「도착하면 전화」는 뺌
 
+/**
+ * 손님이 직접 쓰는 주문 메시지 (사장님 2026-12-19 「우리 자체앱에 주문메시지 기능 넣어」).
+ * requests 배열에 「메시지: …」 한 줄로 들어가 포스 주문 메모·주문 완료 화면에 같이 찍힌다 (DB 칸 추가 없음).
+ */
+export const ORDER_MESSAGE_MAX = 60;
+export const ORDER_MESSAGE_PREFIX = '메시지: ';
+/** 줄바꿈·제어 문자를 공백으로, 앞뒤 공백 제거, 길이 제한. 비면 '' */
+export function cleanOrderMessage(raw: unknown): string {
+  if (typeof raw !== 'string') return '';
+  return raw.replace(/[\u0000-\u001f\u007f]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, ORDER_MESSAGE_MAX);
+}
+
 export function choiceSummary(choices: CartChoice[]): string {
   return choices.map((c) => (c.qty > 1 ? `${c.title} ${c.qty}` : c.title)).join(' · ');
 }

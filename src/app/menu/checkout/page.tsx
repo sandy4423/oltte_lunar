@@ -7,7 +7,7 @@ import { ArrowLeft, Check, Clock, Trash2 } from 'lucide-react';
 import { useJacheCart } from '@/hooks/useJacheCart';
 import { usePhoneVerification } from '@/hooks/usePhoneVerification';
 import { Stepper } from '@/components/jache/ItemSheet';
-import { REQUESTS, choiceSummary, hhmm, kstNow, lineListTotal, lineTotal, pickupState, won, type OpenState } from '@/lib/jache/cart';
+import { REQUESTS, ORDER_MESSAGE_MAX, cleanOrderMessage, choiceSummary, hhmm, kstNow, lineListTotal, lineTotal, pickupState, won, type OpenState } from '@/lib/jache/cart';
 import { Price } from '@/components/jache/Price';
 import { useJacheFlags } from '@/components/jache/JacheFlags';
 import { getClientPromo } from '@/lib/jache/promo';
@@ -33,6 +33,8 @@ export default function CheckoutPage() {
   // 픽업 — 기본은 「바로 픽업」(0), 「나중에 픽업」을 누르면 10·15·20분 뒤 (사장님 11-20 「기본은 항상 바로 픽업. 나중에픽업 버튼 눌러서 10분 15분 20분 버튼 따로 띄워」)
   const [afterMin, setAfterMin] = useState<0 | 10 | 15 | 20>(0);
   const [reqs, setReqs] = useState<string[]>([]);
+  const [msgOpen, setMsgOpen] = useState(false);
+  const [msg, setMsg] = useState('');
   // 두 단계: ① 담은 것 확인 → ② 번호·결제 (사장님 11-19 「목록 먼저 뜨고 확인한 다음에 그 다음에 전화번호」)
   const [step, setStep] = useState<'review' | 'phone'>('review');
   // 2단계를 브라우저 기록 한 칸으로 — 폰 뒤로 가기가 메뉴가 아니라 1단계로 (11-19 점검)
@@ -176,6 +178,7 @@ export default function CheckoutPage() {
           lines: cart.lines.map((l) => ({ itemId: l.itemId, qty: l.qty, choices: l.choices.map((c) => ({ optionId: c.optionId, choiceId: c.choiceId, qty: c.qty })) })),
           pickup: pickup === 'now' ? `m${afterMin}` : hhmm(pickup as number),
           requests: reqs,
+          message: msgOpen ? cleanOrderMessage(msg) : '',
           promo: getClientPromo(),
           agree: true,
         }),
@@ -363,7 +366,25 @@ export default function CheckoutPage() {
                         {r}
                       </Chip>
                     ))}
+                    <Chip on={msgOpen} onClick={() => setMsgOpen((o) => !o)}>
+                      직접 쓰기
+                    </Chip>
                   </div>
+                  {msgOpen && (
+                    <input
+                      type="text"
+                      enterKeyHint="done"
+                      autoFocus
+                      maxLength={ORDER_MESSAGE_MAX}
+                      placeholder="가게에 전할 말"
+                      value={msg}
+                      onChange={(e) => setMsg(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') (e.target as HTMLInputElement).blur();
+                      }}
+                      className="mt-3 h-14 w-full rounded-2xl border border-zinc-300 bg-white px-4 text-base outline-none focus:border-brand-dark focus:ring-2 focus:ring-orange-200"
+                    />
+                  )}
                 </Card>
                 </>)}
 
@@ -382,7 +403,7 @@ export default function CheckoutPage() {
                         {gift.title} <span className="text-zinc-500">×1</span> <span className="text-[13px] font-semibold text-green-700">증정</span>
                       </span>
                     )}
-                    <span className="mt-0.5 block text-[13px] text-zinc-500">{pickupLabel} 픽업{reqs.length ? ` · ${reqs.join(' · ')}` : ''}</span>
+                    <span className="mt-0.5 block text-[13px] text-zinc-500">{pickupLabel} 픽업{reqs.length ? ` · ${reqs.join(' · ')}` : ''}{msgOpen && cleanOrderMessage(msg) ? ` · ${cleanOrderMessage(msg)}` : ''}</span>
                   </span>
                   <span className="ml-3 shrink-0 text-sm font-semibold text-brand-dark">바꾸기</span>
                 </button>

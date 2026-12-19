@@ -13,7 +13,7 @@ import { clearKakaoPending, getKakaoPending, saveKakaoLink } from '@/lib/jache/k
 import { getClientIp, rateLimitHit, failClosed503, TRY_LATER_MESSAGE } from '@/lib/rateLimit.server';
 import { fetchCatalogFresh } from '@/lib/tossplace';
 import { priceCart, orderName } from '@/lib/jache/pricing';
-import { REQUESTS, hhmm, kstNow, pickupState } from '@/lib/jache/cart';
+import { REQUESTS, cleanOrderMessage, ORDER_MESSAGE_PREFIX, hhmm, kstNow, pickupState } from '@/lib/jache/cart';
 import { isTestMode, paymentsEnabled, tossKeys } from '@/lib/jache/config.server';
 import { secondOrderForPhone, thirdGiftForPhone } from '@/lib/jache/secondOrder.server';
 import { orderStore, orderToken } from '@/lib/jache/orderStore.server';
@@ -60,6 +60,9 @@ export async function POST(req: NextRequest) {
   }
 
   const requests: string[] = Array.isArray(body?.requests) ? body.requests.filter((r: unknown) => (REQUESTS as readonly unknown[]).includes(r)) : [];
+  // 손님이 직접 쓴 주문 메시지 (사장님 12-19) — 정리해서 맨 뒤에 한 줄
+  const message = cleanOrderMessage(body?.message);
+  if (message) requests.push(`${ORDER_MESSAGE_PREFIX}${message}`);
 
   let catalog;
   try {
