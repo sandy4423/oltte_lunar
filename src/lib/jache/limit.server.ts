@@ -51,10 +51,14 @@ export function applyJacheLimits(menu: MenuCategory[], left: Map<string, number>
     items: c.items.map((it) => {
       if (!left.has(it.title)) return it;
       const n = left.get(it.title)!;
-      const total = JACHE_ONLY.find((r) => r.title === it.title)?.limit ?? n;
+      const rule = JACHE_ONLY.find((r) => r.title === it.title);
+      const limit = rule?.limit ?? n;
+      // 보이는 수(shown)가 있으면 손님에겐 그 수 기준으로 보이고, 실제로는 limit 까지 판다
+      const total = rule?.shown ?? limit;
+      const shownLeft = rule?.shown != null ? Math.max(1, rule.shown - (limit - n)) : n;
       return n <= 0
         ? { ...it, soldOut: true }
-        : { ...it, description: `${it.description ? it.description + ' · ' : ''}오늘 ${total}세트 한정 · ${n}세트 남았어요` };
+        : { ...it, description: `${it.description ? it.description + ' · ' : ''}오늘 ${total}세트 한정 · ${shownLeft}세트 남았어요` };
     }),
   }));
 }
