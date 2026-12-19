@@ -12,6 +12,13 @@ export function middleware(req: NextRequest) {
   if (ORDERING_OPEN) return NextResponse.next();
 
   const { pathname } = req.nextUrl;
+  // 기본 주소(www.olttefood.com)로 들어온 손님은 자체앱 주문 화면으로 보낸다 (사장님 2026-12-19 단톡 공지 「www.olttefood.com 이거도 열어」).
+  // 옛 사전주문 첫 화면은 닫혀 있어 「쉬고 있어요」만 보였다.
+  if (pathname === '/') {
+    const to = req.nextUrl.clone();
+    to.pathname = '/menu';
+    return NextResponse.redirect(to, 307);
+  }
   // 자체앱 주문 창 미리보기 (JACHE_PREVIEW=1 인 환경에서만). 운영 환경변수엔 넣지 않는다.
   if (process.env.JACHE_PREVIEW === '1' && JACHE_PATHS.some((p) => pathname === p || pathname.startsWith(p + '/'))) {
     return NextResponse.next();
