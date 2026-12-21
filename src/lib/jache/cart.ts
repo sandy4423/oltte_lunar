@@ -90,8 +90,15 @@ function closeMinNow(): number {
   return hit ? hit.closeMin : CLOSE_MIN;
 }
 
+/** 그날만 임시 휴업 (사장님 2026-12-21 16:4x 「현시간부로 두 매장 오늘 임시영업중지」) — 기간 안이면 쉬는 날로 */
+const TEMP_CLOSED: { from: string; until: string }[] = [{ from: '2026-12-21T16:40:00+09:00', until: '2026-12-22T00:00:00+09:00' }];
+function tempClosedNow(): boolean {
+  const t = Date.now();
+  return TEMP_CLOSED.some((x) => t >= Date.parse(x.from) && t < Date.parse(x.until));
+}
+
 export function pickupState(now: KstNow): OpenState {
-  if (now.weekday === 2) return { state: 'closedDay' };
+  if (now.weekday === 2 || tempClosedNow()) return { state: 'closedDay' };
   const CLOSE_MIN = closeMinNow();
   const earliest = Math.max(OPEN_MIN, Math.ceil((now.minutes + PREP_MIN) / 15) * 15);
   const slots: number[] = [];
