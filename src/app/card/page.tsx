@@ -54,7 +54,7 @@ const MANDU = {
   order: 'https://toss.place/_p/bGynOJ0Bc',
   instagram: 'https://www.instagram.com/olttae_/',
   kakao: 'https://pf.kakao.com/_xmKULn',
-  phone: '0507-1477-4425',
+  phone: '032-832-5012',
 };
 const BINGSU = {
   place: 'https://m.place.naver.com/restaurant/2089013118',
@@ -63,7 +63,7 @@ const BINGSU = {
   fruit: 'https://fresh.olttefood.com',
   instagram: 'https://www.instagram.com/cafe.olttae/',
   kakao: 'https://pf.kakao.com/_zkxcBX',
-  phone: '0507-1326-4424',
+  phone: '032-834-5012',
 };
 
 const MANDU_MENU = [
