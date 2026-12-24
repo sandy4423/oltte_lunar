@@ -40,6 +40,8 @@ export interface ReserveEvent {
   items: ReserveItem[];
   days: ReserveDay[];
   hours: number[];
+  /** 예약 마감 시각(+09:00). 지나면 남은 날짜가 있어도 예약을 받지 않는다 */
+  closesAt?: string;
 }
 
 export const RESERVE_EVENTS: Record<ReserveKey, ReserveEvent> = {
@@ -81,6 +83,8 @@ export const RESERVE_EVENTS: Record<ReserveKey, ReserveEvent> = {
       { date: '2026-12-31', label: '12/31(목)' },
     ],
     hours: [9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21],
+    // 사장님 2026-12-24 「추천대로해」 — 12/30(수) 밤 마감. 12/31 당일 손님은 평소 포장 주문·매장 구매 (빚을 양을 전날 확정)
+    closesAt: '2026-12-30T21:00:00+09:00',
   },
 };
 /** 오늘 예약은 받는 시간 1시간 전까지 */
@@ -96,6 +100,7 @@ export function reserveHours(ev: ReserveEvent, date: string, now = Date.now()): 
 }
 /** 아직 받을 수 있는 날짜 */
 export function reserveDays(ev: ReserveEvent, now = Date.now()): ReserveDay[] {
+  if (ev.closesAt && now >= Date.parse(ev.closesAt)) return [];
   return ev.days.filter((d) => reserveHours(ev, d.date, now).length > 0);
 }
 /** 지금 예약을 받는 시간인가 (쉬는 날 아님 · 09시~마감 전) */
