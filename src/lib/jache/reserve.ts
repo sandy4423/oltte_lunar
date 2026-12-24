@@ -11,7 +11,7 @@
  * 날짜·시간·한도를 바꾸려면 아래 RESERVE_EVENTS 만 고친다. 닫으려면 days 를 비운다.
  * 클라이언트에서도 import 하므로 서버 전용 코드를 넣지 않는다.
  */
-import { CLOSE_MIN, OPEN_MIN, pickupState, type KstNow } from './cart';
+import { CLOSED_DATES, CLOSE_MIN, OPEN_MIN, kstDateOf, pickupState, type KstNow } from './cart';
 
 export type ReserveKey = 'jeongol' | 'tteokguk';
 export interface ReserveDay {
@@ -110,7 +110,7 @@ export function posSendAt(now = Date.now()): number {
   const today0 = Math.floor((now + KST_MS) / DAY_MS) * DAY_MS - KST_MS; // 오늘 00:00 (KST)
   for (let i = 0; i < 8; i++) {
     const day0 = today0 + i * DAY_MS;
-    if (new Date(day0 + KST_MS).getUTCDay() === 2) continue; // 화요일 휴무
+    if (new Date(day0 + KST_MS).getUTCDay() === 2 || CLOSED_DATES.includes(kstDateOf(day0))) continue; // 화요일·임시 휴무
     const ready = day0 + POS_READY_MIN * 60_000;
     if (now < ready) return ready;
     if (now < day0 + CLOSE_MIN * 60_000) return now;

@@ -58,7 +58,13 @@ export interface KstNow {
   /** 0=일 … 2=화 */
   weekday: number;
   minutes: number;
+  /** 서울 날짜 yyyy-mm-dd (임시 휴무일 확인용) */
+  date?: string;
 }
+
+/** 화요일 말고 쉬는 날 — 이날은 주문을 받지 않는다 (사장님 2026-12-24 「우리 신정 쉼」) */
+export const CLOSED_DATES: string[] = ['2027-01-01'];
+export const kstDateOf = (d: Date | number) => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Seoul', year: 'numeric', month: '2-digit', day: '2-digit' }).format(d);
 
 export function kstNow(date = new Date()): KstNow {
   const parts = new Intl.DateTimeFormat('en-US', {
@@ -70,7 +76,7 @@ export function kstNow(date = new Date()): KstNow {
   }).formatToParts(date);
   const get = (t: string) => parts.find((p) => p.type === t)?.value ?? '';
   const wd = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].indexOf(get('weekday'));
-  return { weekday: wd, minutes: Number(get('hour')) * 60 + Number(get('minute')) };
+  return { weekday: wd, minutes: Number(get('hour')) * 60 + Number(get('minute')), date: kstDateOf(date) };
 }
 
 export const hhmm = (m: number) =>
@@ -91,7 +97,7 @@ function closeMinNow(): number {
 }
 
 export function pickupState(now: KstNow): OpenState {
-  if (now.weekday === 2) return { state: 'closedDay' };
+  if (now.weekday === 2 || (now.date && CLOSED_DATES.includes(now.date))) return { state: 'closedDay' };
   const CLOSE_MIN = closeMinNow();
   const earliest = Math.max(OPEN_MIN, Math.ceil((now.minutes + PREP_MIN) / 15) * 15);
   const slots: number[] = [];
