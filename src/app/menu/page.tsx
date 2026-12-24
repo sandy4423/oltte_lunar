@@ -1,5 +1,6 @@
 'use client';
 import { savePromoFromUrl } from '@/lib/jache/promo';
+import { setReserveMode } from '@/lib/jache/reserve';
 
 import { Fragment, useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
@@ -46,6 +47,8 @@ export default function MenuPage() {
   useEffect(load, [load]);
   // 단톡방 링크(?d=dangol)면 기억 — 메뉴는 불러온 뒤 그려지므로 값이 바로 반영된다
   useEffect(() => savePromoFromUrl(), []);
+  // 전골 예약을 하다 말고 평소 메뉴로 왔으면 평소 포장 주문으로
+  useEffect(() => setReserveMode(null), []);
 
   useEffect(() => {
     const s = pickupState(kstNow());

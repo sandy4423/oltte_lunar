@@ -18,15 +18,27 @@ import { GIFT_LABEL, THIRD_GIFT_LABEL, giftStatus } from '@/lib/jache/gift';
 import { SECOND_ORDER_AMOUNT, SECOND_ORDER_TITLE } from '@/lib/jache/discounts';
 import { useSecondOrder, useThirdGift } from '@/hooks/useSecondOrder';
 import { useEventLeft } from '@/hooks/useEventLeft';
+import { getReserveMode, parseReserve, reserveCartKey, reserveLabel } from '@/lib/jache/reserve';
 
 const PHONE_KEY = 'jache-phone-v1';
 
 const fmtPhone = (d: string) => (d.length <= 3 ? d : d.length <= 7 ? `${d.slice(0, 3)}-${d.slice(3)}` : `${d.slice(0, 3)}-${d.slice(3, 7)}-${d.slice(7, 11)}`);
 
+/** 전골 예약(/menu/jeongol)에서 넘어왔으면 예약 장바구니·받는 시간으로, 아니면 평소 포장 주문으로 */
 export default function CheckoutPage() {
-  const cart = useJacheCart();
+  const [mode, setMode] = useState<string | null | undefined>(undefined);
+  useEffect(() => setMode(getReserveMode()), []);
+  if (mode === undefined) return <main className="min-h-dvh bg-[#FBFAF7]" />;
+  return <Checkout reserveCode={mode} />;
+}
+
+function Checkout({ reserveCode }: { reserveCode: string | null }) {
+  const rsv = parseReserve(reserveCode);
+  const home = rsv ? rsv.event.path : '/menu';
+  const cart = useJacheCart(rsv ? reserveCartKey(rsv.event.key) : undefined);
   const v = usePhoneVerification();
-  const gift = useJacheGift();
+  const giftAll = useJacheGift();
+  const gift = rsv ? null : giftAll; // 예약 주문엔 증정 줄을 붙이지 않는다 (서버도 같음)
   const giftBase = giftStatus(cart.giftTotal, gift);
   const [open, setOpen] = useState<OpenState | null>(null);
   const [pickup, setPickup] = useState<'now' | number | null>(null);
@@ -129,7 +141,7 @@ export default function CheckoutPage() {
     });
   }, [open]);
 
-  const pickupLabel = useMemo(() => (pickup === 'now' ? (afterMin === 0 ? '바로' : `${afterMin}분 뒤`) : typeof pickup === 'number' ? `오늘 ${hhmm(pickup)}` : ''), [pickup, afterMin]);
+  const pickupLabel = useMemo(() => (rsv ? reserveLabel(rsv.day, rsv.hour) : pickup === 'now' ? (afterMin === 0 ? '바로' : `${afterMin}분 뒤`) : typeof pickup === 'number' ? `오늘 ${hhmm(pickup)}` : ''), [pickup, afterMin, reserveCode]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const onPhoneChange = (raw: string) => {
     const d = raw.replace(/\D/g, '');
@@ -176,7 +188,7 @@ export default function CheckoutPage() {
         credentials: 'same-origin',
         body: JSON.stringify({
           lines: cart.lines.map((l) => ({ itemId: l.itemId, qty: l.qty, choices: l.choices.map((c) => ({ optionId: c.optionId, choiceId: c.choiceId, qty: c.qty })) })),
-          pickup: pickup === 'now' ? `m${afterMin}` : hhmm(pickup as number),
+          pickup: rsv ? reserveCode : pickup === 'now' ? `m${afterMin}` : hhmm(pickup as number),
           requests: reqs,
           message: msgOpen ? cleanOrderMessage(msg) : '',
           promo: getClientPromo(),
@@ -218,7 +230,7 @@ export default function CheckoutPage() {
               <ArrowLeft className="h-6 w-6" />
             </button>
           ) : (
-            <Link href="/menu" aria-label="메뉴로" className="-ml-2 flex h-11 w-11 items-center justify-center rounded-full text-zinc-700 active:bg-zinc-100">
+            <Link href={home} aria-label="메뉴로" className="-ml-2 flex h-11 w-11 items-center justify-center rounded-full text-zinc-700 active:bg-zinc-100">
               <ArrowLeft className="h-6 w-6" />
             </Link>
           )}
@@ -243,7 +255,7 @@ export default function CheckoutPage() {
         {empty ? (
           <div className="py-24 text-center">
             <p className="text-base font-medium text-zinc-700">담은 메뉴가 없어요</p>
-            <Link href="/menu" className="mt-4 inline-flex h-12 items-center rounded-2xl bg-zinc-900 px-6 text-sm font-bold text-white">
+            <Link href={home} className="mt-4 inline-flex h-12 items-center rounded-2xl bg-zinc-900 px-6 text-sm font-bold text-white">
               메뉴 보기
             </Link>
           </div>
@@ -310,6 +322,18 @@ export default function CheckoutPage() {
               <>
                 {step === 'review' && (<>
                 {/* 픽업 — 기본 바로 픽업, 나중에 픽업 → 10·15·20분 뒤 (사장님 11-20) */}
+                {rsv ? (
+                <section className="flex items-center gap-3 rounded-2xl border border-orange-200 bg-orange-50 p-4">
+                  <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-brand-dark text-white">
+                    <Clock className="h-5 w-5" strokeWidth={2.25} />
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <p className="text-lg font-extrabold text-zinc-900">{pickupLabel} 수령</p>
+                    <p className="mt-0.5 text-[13px] font-medium text-zinc-600">사거리 모서리, 파출소 대각선 맞은편</p>
+                  </div>
+                  <Link href={home} className="shrink-0 py-2 text-sm font-semibold text-brand-dark">바꾸기</Link>
+                </section>
+                ) : (
                 <section className="rounded-2xl border border-orange-200 bg-orange-50 p-4">
                   <div className="flex items-center gap-3">
                     <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-brand-dark text-white">
@@ -357,11 +381,12 @@ export default function CheckoutPage() {
                     </>
                   )}
                 </section>
+                )}
 
                 {/* 요청 */}
                 <Card title="요청" optional>
                   <div className="flex flex-wrap gap-2">
-                    {REQUESTS.map((r) => (
+                    {(rsv ? [] : REQUESTS).map((r) => (
                       <Chip key={r} on={reqs.includes(r)} onClick={() => setReqs((p) => (p.includes(r) ? p.filter((x) => x !== r) : [...p, r]))}>
                         {r}
                       </Chip>

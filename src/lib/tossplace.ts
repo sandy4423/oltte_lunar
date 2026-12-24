@@ -8,6 +8,7 @@ import type { PricedLine } from '@/lib/jache/pricing';
 import { splitVat } from '@/lib/jache/pricing';
 import { applyJacheLayout, jacheOnlyState } from '@/lib/jache/layout';
 import { findGiftItem, type GiftItem } from '@/lib/jache/gift';
+import { reserveItemOf, type ReserveEvent } from '@/lib/jache/reserve';
 
 const BASE = 'https://open-api.tossplace.com/api-public/openapi/v1';
 
@@ -191,6 +192,26 @@ export async function fetchCatalogFresh(): Promise<{ menu: MenuCategory[]; price
   return { menu: applyJacheLimits(applyJacheLayout(sanitizeCatalog(raw, hidden)), await jacheLimitLeft()), priceMeta, gift: findGiftItem(raw) };
 }
 
+/** 예약 상품 — 포스 재고 품절과 상관없이 판매 중으로 본다(예약분은 따로 만든다). 옵션 품절은 그대로 지킨다. 순서는 reserve.ts 의 items 순 */
+export async function fetchReserveItems(ev: ReserveEvent): Promise<MenuItem[]> {
+  const pos = (r: { id: string; title: string }) => ev.items.findIndex((x) => x.id === r.id || x.title === r.title);
+  const raw = await tossplaceFetch<RawItem[]>('/catalog/items', { cache: 'no-store' });
+  const sold = soldOutTitles(raw);
+  return raw
+    .filter((r) => r.enabled && !!reserveItemOf(ev, r))
+    .sort((a, b) => pos(a) - pos(b))
+    .map((it) => ({
+      id: it.id,
+      title: it.title,
+      description: (it.description ?? '').trim(),
+      price: it.price?.priceValue ?? 0,
+      imageUrl: it.imageUrl,
+      soldOut: false,
+      labels: [],
+      optionGroups: (it.options ?? []).filter((o) => o.enabled).map((o) => toGroup(o, sold)).filter((g) => g.choices.length > 0),
+    }));
+}
+
 /* ───────── 포스 주문 생성 ───────── */
 
 export interface PosItemPrice {
@@ -215,6 +236,10 @@ export interface PosOrderInput {
   approvedAt: string;
   /** 시험 모드: 메뉴판 상품 대신 「[테스트] 이름」 임의 상품으로 넣는다 */
   test: boolean;
+  /** 예약 주문 줄의 포스 분류 이름 */
+  adHocCategory?: string;
+  /** 전골 예약: 포스 재고 품절이어도 들어가게 상품 번호 대신 임의 상품(이름·값 그대로)으로 넣는다. 포스 재고는 줄지 않는다 */
+  adHoc?: boolean;
   /** itemId → 메뉴판 가격 칸 (없으면 기본값) */
   priceMeta?: Map<string, PosItemPrice>;
 }
@@ -248,6 +273,14 @@ export function buildPosOrderBody(input: PosOrderInput) {
         targetType: 'AD_HOC',
         item: { title: `[테스트] ${l.title} (${l.basePrice.toLocaleString('ko-KR')}원)`, code: 'TEST', category: { title: '테스트' } },
         optionChoices: l.choices.map((c) => ({ option: { title: c.optionTitle }, title: c.title, price: 0, quantity: c.qty })),
+      };
+    }
+    if (input.adHoc) {
+      return {
+        ...base,
+        targetType: 'AD_HOC',
+        item: { title: l.title, code: 'RESERVE', category: { title: input.adHocCategory ?? '예약' } },
+        optionChoices: l.choices.map((c) => ({ option: { title: c.optionTitle }, title: c.title, price: c.price, quantity: c.qty })),
       };
     }
     return {

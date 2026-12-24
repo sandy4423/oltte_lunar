@@ -7,6 +7,7 @@ import { buildPosOrderBody, createPosOrderWithRetry, fetchCatalogFresh } from '@
 import { posDryRun, type TossKeys } from './config.server';
 import { orderStore, type JacheOrder } from './orderStore.server';
 import { resolvePosFailure } from './refund.server';
+import { parseReserve, reserveLabel } from './reserve';
 
 const TOSS_API = 'https://api.tosspayments.com/v1';
 export const SIM_PREFIX = 'SIM_';
@@ -44,7 +45,9 @@ export async function confirmTossPayment(keys: TossKeys, p: { paymentKey: string
 }
 
 export function posMemo(o: JacheOrder): string {
-  const parts = [`픽업 ${o.pickupLabel}`, ...o.requests, `앱주문 ${o.orderNumber}`];
+  const r = parseReserve(o.pickup);
+  // 전골 예약: 직원이 주문서를 뽑아 유리창에 붙인다 (사장님 12-24) — 받는 날·시간이 맨 앞에
+  const parts = [r ? `[예약] ${reserveLabel(r.day, r.hour)} ${r.event.memo}` : `픽업 ${o.pickupLabel}`, ...o.requests, `앱주문 ${o.orderNumber}`];
   const body = parts.join(' · ');
   return o.test ? `테스트 주문입니다. 조리하지 마세요 · ${body}` : body;
 }
@@ -77,6 +80,8 @@ export async function sendToPos(orderId: string): Promise<JacheOrder | null> {
     memo: posMemo(claimed),
     approvedAt: claimed.paidAt ?? new Date().toISOString(),
     test: claimed.test,
+    adHoc: !!parseReserve(claimed.pickup),
+    adHocCategory: parseReserve(claimed.pickup)?.event.posCategory,
     priceMeta,
   });
 

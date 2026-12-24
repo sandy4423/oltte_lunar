@@ -15,6 +15,7 @@ import { orderStore, type JacheOrder } from '@/lib/jache/orderStore.server';
 import { notifyOrder, type AlimtalkKey } from '@/lib/alimtalk';
 import { refundOrder, slackSafe } from '@/lib/jache/refund.server';
 import { findPosOrderByKey } from '@/lib/tossplace';
+import { parseReserve } from '@/lib/jache/reserve';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
@@ -92,6 +93,14 @@ export async function POST(req: NextRequest) {
   if (type === CANCEL_EVENT) {
     await handlePosCancel(o);
     return ok(); // 환불 실패도 200 — 슬랙·보류 표시로 사람이 처리(토스가 같은 이벤트를 계속 다시 보내지 않게)
+  }
+
+  // 전골 예약: 직원이 주문서만 붙이고 포스 화면을 정리하려고 「완료」를 미리 누를 수 있다 →
+  // 받는 시간 1시간 전까지는 「조리완료·픽업완료」 알림톡을 보내지 않는다 (받기도 전에 「받아 가셨어요」가 가지 않게)
+  const rsv = parseReserve(o.pickup);
+  if (rsv && Date.now() < rsv.at - 60 * 60_000) {
+    console.log('[pos-webhook] 예약 주문 — 받는 시간 전이라 알림톡 안 보냄', key, o.id);
+    return ok();
   }
 
   const r = await notifyOrder(key as AlimtalkKey, o); // 절대 던지지 않음. 실패해도 200 (기록 표에 failed 로 남음)

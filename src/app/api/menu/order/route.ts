@@ -1,6 +1,6 @@
 /**
  * 자체앱 주문 만들기 (결제 전) — POST /api/menu/order
- * Body: { lines: [{itemId, qty, choices:[{optionId, choiceId, qty}]}], pickup: 'm0'|'m10'|'m15'|'m20'|'HH:MM', requests: string[], agree: true }
+ * Body: { lines: [{itemId, qty, choices:[{optionId, choiceId, qty}]}], pickup: 'm0'|'m10'|'m15'|'m20'|'HH:MM'|'R2026-12-25T18'(전골 예약), requests: string[], agree: true }
  * 휴대폰은 인증 쿠키에서만 읽는다. 금액은 서버가 지금 메뉴판 + 할인 규칙으로 다시 계산한다.
  * 응답: { orderId, token, amount, orderName, clientKey, simulate }
  */
@@ -11,7 +11,9 @@ import { getSessionPhone } from '@/lib/orderAccess.server';
 import { setRemember } from '@/lib/jache/remember.server';
 import { clearKakaoPending, getKakaoPending, saveKakaoLink } from '@/lib/jache/kakao.server';
 import { getClientIp, rateLimitHit, failClosed503, TRY_LATER_MESSAGE } from '@/lib/rateLimit.server';
-import { fetchCatalogFresh } from '@/lib/tossplace';
+import { fetchCatalogFresh, fetchReserveItems } from '@/lib/tossplace';
+import { parseReserve, reserveDays, reserveHours, reserveLabel, reserveOpenNow } from '@/lib/jache/reserve';
+import { reserveLeft } from '@/lib/jache/reserve.server';
 import { priceCart, orderName } from '@/lib/jache/pricing';
 import { REQUESTS, cleanOrderMessage, ORDER_MESSAGE_PREFIX, hhmm, kstNow, pickupState } from '@/lib/jache/cart';
 import { isTestMode, paymentsEnabled, tossKeys } from '@/lib/jache/config.server';
@@ -44,8 +46,14 @@ export async function POST(req: NextRequest) {
   if (st.state !== 'open') return bad(st.state === 'closedDay' ? '오늘은 쉬는 날이에요' : '오늘 주문이 끝났어요');
   let pickup: string;
   let pickupLabel: string;
+  const reserve = parseReserve(body?.pickup);
   const afterMin = typeof body?.pickup === 'string' ? /^m(0|5|10|15|20)$/.exec(body.pickup) : null;
-  if (afterMin) {
+  if (reserve) {
+    if (!reserveOpenNow(kstNow())) return bad('예약은 오전 9시 ~ 밤 9시에 받아요');
+    if (!reserveDays(reserve.event).some((d) => d.date === reserve.day.date) || !reserveHours(reserve.event, reserve.day.date).includes(reserve.hour)) return bad('받는 시간을 다시 골라 주세요');
+    pickup = body.pickup;
+    pickupLabel = reserveLabel(reserve.day, reserve.hour);
+  } else if (afterMin) {
     // m0 = 바로 픽업(기본), m10·15·20 = 나중에 픽업 (사장님 11-20). m5 는 이미 열린 화면 호환용으로 받아 줌
     if (!st.canNow) return bad('픽업 시간을 다시 골라 주세요');
     const m = Number(afterMin[1]);
@@ -64,9 +72,10 @@ export async function POST(req: NextRequest) {
   const message = cleanOrderMessage(body?.message);
   if (message) requests.push(`${ORDER_MESSAGE_PREFIX}${message}`);
 
-  let catalog;
+  let catalog: Pick<Awaited<ReturnType<typeof fetchCatalogFresh>>, 'menu' | 'gift'>;
   try {
-    catalog = await fetchCatalogFresh();
+    // 예약은 그 예약 상품만, 포스 품절과 상관없이 (다른 메뉴는 담을 수 없다. 증정 줄도 붙이지 않는다)
+    catalog = reserve ? { menu: [{ id: 'reserve', title: reserve.event.title, items: await fetchReserveItems(reserve.event) }], gift: null } : await fetchCatalogFresh();
   } catch {
     return bad('메뉴를 불러오지 못했어요. 잠시 후 다시 해 주세요', 502);
   }
@@ -78,6 +87,17 @@ export async function POST(req: NextRequest) {
   const used = (await choiceFreeUsedToday()) ?? Object.fromEntries(CHOICE_FREE_RULES.map((r) => [r.id, r.limitUnits ?? 0]));
   const priced = priceCart(body?.lines, catalog.menu, promo, catalog.gift, undefined, second, used, third);
   if (!priced.ok) return bad(priced.error, 409);
+  if (reserve) {
+    const left = await reserveLeft(reserve.event);
+    const dayLeft = left.days[reserve.day.date];
+    const want = priced.value.lines.reduce((s, l) => s + l.qty, 0);
+    if (dayLeft != null && want > dayLeft) return bad(dayLeft > 0 ? `${reserve.day.label} 예약은 ${dayLeft}개 남았어요. 수량을 줄여 주세요` : `${reserve.day.label} 예약이 다 찼어요`, 409);
+    for (const c of reserve.event.items) {
+      const n = left.items[c.id];
+      const q = priced.value.lines.filter((l) => l.itemId === c.id).reduce((s, l) => s + l.qty, 0);
+      if (n != null && q > n) return bad(n > 0 ? `${c.name} 예약은 ${n}개 남았어요. 수량을 줄여 주세요` : `${c.name} 예약이 다 찼어요`, 409);
+    }
+  }
   // 한정 수량 상품(비 올때 만두 전골 세트 오늘 10세트 등): 장바구니 수량이 남은 개수를 넘으면 막는다
   {
     const { jacheLimitLeft } = await import('@/lib/jache/limit.server');

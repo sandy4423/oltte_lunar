@@ -7,9 +7,9 @@ import { giftBaseTotal } from '@/lib/jache/gift';
 
 const STORAGE_KEY = 'jache-cart-v1';
 
-function load(): CartLine[] {
+function load(key: string): CartLine[] {
   try {
-    const raw = window.localStorage.getItem(STORAGE_KEY);
+    const raw = window.localStorage.getItem(key);
     const parsed = raw ? JSON.parse(raw) : [];
     return Array.isArray(parsed) ? parsed : [];
   } catch {
@@ -18,22 +18,22 @@ function load(): CartLine[] {
 }
 
 /** 자체앱 주문 장바구니 — 브라우저 localStorage 에 보관 (막혀 있어도 화면은 동작) */
-export function useJacheCart() {
+export function useJacheCart(storageKey: string = STORAGE_KEY) {
   const [lines, setLines] = useState<CartLine[]>([]);
   const [hydrated, setHydrated] = useState(false);
 
   useEffect(() => {
-    setLines(load());
+    setLines(load(storageKey));
     setHydrated(true);
-  }, []);
+  }, [storageKey]);
 
   const persist = useCallback((next: CartLine[]) => {
     try {
-      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
+      window.localStorage.setItem(storageKey, JSON.stringify(next));
     } catch {
       /* 저장소 막힘 — 화면 상태만 유지 */
     }
-  }, []);
+  }, [storageKey]);
 
   const update = useCallback(
     (fn: (prev: CartLine[]) => CartLine[]) => {

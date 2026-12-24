@@ -27,11 +27,11 @@ const nextConfig = {
   */
   async redirects() {
     return [
-      {
-        source: '/tteokguk26',
-        destination: 'https://fresh.olttefood.com/tteokguk26',
-        permanent: false,
-      },
+      // 2026-12-24 신정 예약부터는 자체앱 예약 화면(/menu/tteokguk — 포스로 주문서가 나온다)으로 보낸다.
+      // 추석 때 주문한 손님의 주문·영수증 링크(/tteokguk26/…)는 아래 줄이 그대로 장부앱으로 보낸다
+      { source: '/tteokguk26', destination: '/menu/tteokguk', permanent: false },
+      // 전골 예약 짧은 주소 (2026-12-24)
+      { source: '/jeongol', destination: '/menu/jeongol', permanent: false },
       {
         source: '/tteokguk26/:path*',
         destination: 'https://fresh.olttefood.com/tteokguk26/:path*',
@@ -40,7 +40,7 @@ const nextConfig = {
       // 사장님이 알리기 쉬운 짧은 주소도 같은 곳으로 (26 없이)
       {
         source: '/tteokguk',
-        destination: 'https://fresh.olttefood.com/tteokguk26',
+        destination: '/menu/tteokguk',
         permanent: false,
       },
       /*

@@ -7,6 +7,7 @@ import { SecondOrderLine } from '@/components/jache/SecondOrderLine';
 import { paidCountForPhone, secondOrderForPhone } from '@/lib/jache/secondOrder.server';
 import { ThirdGiftLine } from '@/components/jache/ThirdGiftLine';
 import { thirdGiftWindowOpen } from '@/lib/jache/gift';
+import { RESERVE_EVENTS, parseReserve, reserveDays } from '@/lib/jache/reserve';
 
 export const dynamic = 'force-dynamic';
 
@@ -27,6 +28,9 @@ export default async function DonePage({ params, searchParams }: { params: { id:
   const paidN = cancelled || !thirdGiftWindowOpen() ? null : await paidCountForPhone(o.phone, o.test);
   const nextThird = paidN === 1 || paidN === 2;
   const sent = o.status === 'POS_OK';
+  // 떡국용 예약을 받는 동안엔 빙수 배너 자리에 떡국용 예약 버튼 (사장님 12-24). 떡국용을 방금 예약한 손님에겐 빙수 배너 그대로
+  const tteokguk = RESERVE_EVENTS.tteokguk;
+  const showTteokguk = reserveDays(tteokguk).length > 0 && parseReserve(o.pickup)?.event.key !== 'tteokguk';
   const shortNo = o.orderNumber.replace(/^테스트-/, '');
 
   return (
@@ -40,7 +44,7 @@ export default async function DonePage({ params, searchParams }: { params: { id:
             <p className="mt-5 text-xl font-bold">{refunded ? `${won(o.totalAmount)} 환불 완료` : '주문이 취소됐어요'}</p>
           ) : (
             <>
-              <p className="mt-5 text-xl font-bold">{o.pickupLabel} 픽업</p>
+              <p className="mt-5 text-xl font-bold">{o.pickupLabel} {o.pickup.startsWith('R') ? '수령' : '픽업'}</p>
               <p className="mt-1.5 text-sm text-zinc-500">사거리 모서리, 파출소 대각선 맞은편</p>
               {!sent && <p className="mt-4 text-sm font-semibold text-red-600">접수가 늦어지고 있어요. 곧 연락드릴게요</p>}
             </>
@@ -76,7 +80,14 @@ export default async function DonePage({ params, searchParams }: { params: { id:
         {nextThird && <ThirdGiftLine next className={`${nextSecond ? 'mt-1.5' : 'mt-4'} justify-center`} />}
 
         {/* 빙수 배너는 결제완료 화면에만 (사장님 11-19 「결제완료화면에만 배너 둬」) */}
-        {!cancelled && <BingsuBanner variant={shortNo.length + (o.lines[0]?.qty ?? 0)} />}
+        {!cancelled &&
+          (showTteokguk ? (
+            <Link href={tteokguk.path} className="mt-6 flex h-14 items-center justify-center rounded-2xl bg-brand-dark text-base font-bold text-white">
+              새해 첫 떡국용 만두 미리 예약하기
+            </Link>
+          ) : (
+            <BingsuBanner variant={shortNo.length + (o.lines[0]?.qty ?? 0)} />
+          ))}
 
         <Link href="/menu" className="mt-6 flex h-12 items-center justify-center rounded-2xl text-sm font-bold text-zinc-600 ring-1 ring-zinc-300">
           메뉴 보기

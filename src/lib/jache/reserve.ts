@@ -1,0 +1,148 @@
+/**
+ * 예약 주문 (사장님 2026-12-24 「오늘 내일 전골 미리 예약 받을 수 있는 링크」
+ *  → 「주문 받아가지고 그거를 포스기에 넣어서 몇 시 전골 예약 수령이라고 메시지 달아서 … 직원은 주문서 뽑아서 유리창에 붙여」
+ *  → 「수령 예상 시간을 고를 수 있도록 … 오후 3시부터 저녁 9시까지」 → 완료 화면에 「새해 첫 떡국용 만두 미리 예약하기」 버튼).
+ * 손님 화면 /menu/jeongol · /menu/tteokguk. 결제·포스 전송·알림톡은 자체앱 것을 그대로 쓴다.
+ *  - 포스 재고가 품절이어도 예약은 받는다(예약분은 따로 만든다). 그래서 포스엔 상품 번호가 아니라 임의 상품 줄로 넣는다(tossplace.ts adHoc) — 포스 재고는 줄지 않는다
+ *  - 한도: 날짜별(day.limit, 그날 받을 개수) 또는 상품별(item.limit, 기간 전체). 결제된 예약만 센다(reserve.server.ts)
+ *  - 예약은 영업 중(09~21시)에만 받는다 — 포스가 켜져 있어야 주문서가 나온다
+ * 날짜·시간·한도를 바꾸려면 아래 RESERVE_EVENTS 만 고친다. 닫으려면 days 를 비운다.
+ * 클라이언트에서도 import 하므로 서버 전용 코드를 넣지 않는다.
+ */
+import { CLOSE_MIN, OPEN_MIN, pickupState, type KstNow } from './cart';
+
+export type ReserveKey = 'jeongol' | 'tteokguk';
+export interface ReserveDay {
+  date: string; // yyyy-mm-dd (KST)
+  label: string; // 12/24(목)
+  /** 그날 받을 개수 (상품 합). 없으면 날짜 한도 없음 */
+  limit?: number;
+}
+export interface ReserveItem {
+  id: string; // 토스포스 상품 id
+  title: string; // 포스 상품 이름 (id 가 바뀌면 이름으로 찾는다)
+  name: string; // 손님 화면 이름
+  sub: string;
+  /** 기간 전체에서 받을 개수. 없으면 상품 한도 없음 */
+  limit?: number;
+}
+export interface ReserveEvent {
+  key: ReserveKey;
+  /** pickup 코드 글자 */
+  code: string;
+  path: string;
+  title: string;
+  /** 포스 주문 메모 「[예약] 12/25(금) 저녁 6시 ○○」 */
+  memo: string;
+  posCategory: string;
+  missing: string;
+  hint?: string;
+  items: ReserveItem[];
+  days: ReserveDay[];
+  hours: number[];
+}
+
+export const RESERVE_EVENTS: Record<ReserveKey, ReserveEvent> = {
+  jeongol: {
+    key: 'jeongol',
+    code: 'J',
+    path: '/menu/jeongol',
+    title: '만두전골 예약',
+    memo: '전골 예약 수령',
+    posCategory: '전골 예약',
+    missing: '전골을 골라 주세요',
+    hint: '전골에는 칼국수가 잘 어울려요', // 사장님 12-24
+    items: [
+      { id: '9499024', title: '시원 만두전골 (비조리)', name: '시원 만두전골', sub: '2~3인분 · 비조리' },
+      { id: '9499086', title: '얼큰 만두전골 (비조리)', name: '얼큰 만두전골', sub: '2~3인분 · 비조리' },
+    ],
+    days: [
+      { date: '2026-12-24', label: '12/24(목)', limit: 10 },
+      { date: '2026-12-25', label: '12/25(금)', limit: 30 },
+    ],
+    hours: [15, 16, 17, 18, 19, 20, 21], // 사장님 12-24 「오후 3시부터 저녁 9시까지」
+  },
+  tteokguk: {
+    key: 'tteokguk',
+    code: 'T',
+    path: '/menu/tteokguk',
+    title: '새해 떡국용 만두 예약',
+    memo: '떡국용 예약 수령',
+    posCategory: '떡국용 예약',
+    missing: '만두를 골라 주세요',
+    items: [
+      { id: '9860830', title: '떡국용 만두 (고기)', name: '떡국용 만두 고기', sub: '9개들이', limit: 45 },
+      { id: '9860840', title: '떡국용 만두 (김치)', name: '떡국용 만두 김치', sub: '9개들이', limit: 35 },
+      { id: '9860852', title: '떡국용 만두 (반반)', name: '떡국용 만두 반반', sub: '고기 5 + 김치 4', limit: 40 },
+      { id: '10015916', title: '양지육수 (1200ml)', name: '양지육수', sub: '1200ml', limit: 30 },
+    ],
+    days: [
+      { date: '2026-12-30', label: '12/30(수)' },
+      { date: '2026-12-31', label: '12/31(목)' },
+    ],
+    hours: [9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21],
+  },
+};
+/** 오늘 예약은 받는 시간 1시간 전까지 */
+export const RESERVE_LEAD_MIN = 60;
+
+export const reserveItemOf = (ev: ReserveEvent, it: { id: string; title: string }) => ev.items.find((x) => x.id === it.id || x.title === it.title);
+
+const at = (date: string, hour: number) => Date.parse(`${date}T${String(hour).padStart(2, '0')}:00:00+09:00`);
+
+/** 이 날짜에 지금 고를 수 있는 시간 */
+export function reserveHours(ev: ReserveEvent, date: string, now = Date.now()): number[] {
+  return ev.hours.filter((h) => at(date, h) - now >= RESERVE_LEAD_MIN * 60_000);
+}
+/** 아직 받을 수 있는 날짜 */
+export function reserveDays(ev: ReserveEvent, now = Date.now()): ReserveDay[] {
+  return ev.days.filter((d) => reserveHours(ev, d.date, now).length > 0);
+}
+/** 지금 예약을 받는 시간인가 (쉬는 날 아님 · 09시~마감 전) */
+export function reserveOpenNow(now: KstNow): boolean {
+  return pickupState(now).state === 'open' && now.minutes >= OPEN_MIN && now.minutes < CLOSE_MIN;
+}
+
+export const hourLabel = (h: number) => (h < 12 ? `오전 ${h}시` : h === 12 ? '낮 12시' : h < 18 ? `오후 ${h - 12}시` : h < 21 ? `저녁 ${h - 12}시` : `밤 ${h - 12}시`);
+
+/** 주문에 저장하는 pickup 값 「RJ2026-12-25T18」 ↔ {event, day, hour} */
+export const reserveCode = (ev: ReserveEvent, date: string, hour: number) => `R${ev.code}${date}T${String(hour).padStart(2, '0')}`;
+export function parseReserve(pickup: unknown): { event: ReserveEvent; day: ReserveDay; hour: number; at: number } | null {
+  const m = typeof pickup === 'string' ? /^R([A-Z])(\d{4}-\d{2}-\d{2})T(\d{2})$/.exec(pickup) : null;
+  const event = m && Object.values(RESERVE_EVENTS).find((e) => e.code === m[1]);
+  if (!m || !event) return null;
+  const hour = Number(m[3]);
+  const [, mm, dd] = m[2].split('-').map(Number);
+  const wd = '일월화수목금토'[new Date(`${m[2]}T12:00:00+09:00`).getUTCDay()];
+  // 목록에서 빠진 지난 날짜의 주문도 읽을 수 있게 이름을 만들어 준다
+  const day = event.days.find((d) => d.date === m[2]) ?? { date: m[2], label: `${mm}/${dd}(${wd})` };
+  return { event, day, hour, at: at(m[2], hour) };
+}
+export const reserveLabel = (day: ReserveDay, hour: number) => `${day.label} ${hourLabel(hour)}`;
+
+export interface ReserveLeft {
+  days: Record<string, number>;
+  items: Record<string, number>;
+}
+
+/* ───────── 손님 화면 상태 (예약 장바구니는 일반 장바구니와 따로) ───────── */
+
+export const reserveCartKey = (key: ReserveKey) => `jache-reserve-cart-v1-${key}`;
+const MODE_KEY = 'jache-reserve-mode';
+/** 예약 화면에서 결제로 넘어왔는가 — 카카오 로그인·결제 실패로 돌아와도 이어지게 이 탭에 기억. 값 = 고른 pickup 코드 */
+export function getReserveMode(): string | null {
+  try {
+    const v = window.sessionStorage.getItem(MODE_KEY);
+    return parseReserve(v) ? v : null;
+  } catch {
+    return null;
+  }
+}
+export function setReserveMode(code: string | null): void {
+  try {
+    if (code) window.sessionStorage.setItem(MODE_KEY, code);
+    else window.sessionStorage.removeItem(MODE_KEY);
+  } catch {
+    /* 저장소 막힘 */
+  }
+}

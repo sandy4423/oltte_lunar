@@ -4,13 +4,15 @@ import { Suspense, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useJacheCart } from '@/hooks/useJacheCart';
+import { getReserveMode, parseReserve, reserveCartKey, setReserveMode } from '@/lib/jache/reserve';
 
 const FONT = { fontFamily: '"Pretendard Variable", Pretendard, -apple-system, "Apple SD Gothic Neo", "Noto Sans KR", system-ui, sans-serif' };
 
 function Confirm() {
   const sp = useSearchParams();
   const router = useRouter();
-  const cart = useJacheCart();
+  const mode = parseReserve(getReserveMode());
+  const cart = useJacheCart(mode ? reserveCartKey(mode.event.key) : undefined);
   const [error, setError] = useState<string | null>(null);
   const started = useRef(false);
 
@@ -30,6 +32,7 @@ function Confirm() {
         const d = await r.json().catch(() => ({}));
         if (!r.ok || !d.success) throw new Error(d.error || '결제를 확인하지 못했어요');
         cart.clear();
+        setReserveMode(null);
         router.replace(`/menu/done/${encodeURIComponent(orderId)}?t=${encodeURIComponent(t)}`);
       })
       .catch((e) => setError(e.message));
