@@ -7,7 +7,8 @@ import { buildPosOrderBody, createPosOrderWithRetry, fetchCatalogFresh } from '@
 import { posDryRun, type TossKeys } from './config.server';
 import { orderStore, type JacheOrder } from './orderStore.server';
 import { resolvePosFailure } from './refund.server';
-import { parseReserve, reserveLabel } from './reserve';
+import { parseReserve, reserveItemOf, reserveLabel } from './reserve';
+import { reserveLeft } from './reserve.server';
 
 const TOSS_API = 'https://api.tosspayments.com/v1';
 export const SIM_PREFIX = 'SIM_';
@@ -54,6 +55,39 @@ export function posMemo(o: JacheOrder): string {
 
 const slackSafe = (text: string) => sendSlackMessage(text).catch((e) => console.error('[jache] slack', e instanceof Error ? e.message : e));
 
+/** 예약 주문이 포스에 들어가면 슬랙으로 알린다 (무엇을·언제 받는지·남은 수량). 일반 포장 주문은 알리지 않는다. 알림 실패가 주문을 막지 않게 전부 삼킨다 */
+async function notifyReserve(o: JacheOrder): Promise<void> {
+  const r = parseReserve(o.pickup);
+  if (!r) return;
+  try {
+    const ev = r.event;
+    const menu = o.lines
+      .filter((l) => !l.gift)
+      .map((l) => {
+        const name = reserveItemOf(ev, { id: l.itemId, title: l.title })?.name ?? l.title;
+        const opts = l.choices.filter((c) => c.price > 0).map((c) => c.title);
+        return `${name} ${l.qty}개${opts.length ? ` (${opts.join(', ')})` : ''}`;
+      })
+      .join(' · ');
+    const left = await reserveLeft(ev);
+    const day = r.day;
+    const leftParts: string[] = [];
+    if (day.limit != null && day.date in left.days) leftParts.push(`${day.label} 남은 ${left.days[day.date]}개 (한도 ${day.limit})`);
+    const itemLeft = ev.items.filter((i) => i.limit != null && i.id in left.items).map((i) => `${i.name} ${left.items[i.id]}`);
+    if (itemLeft.length) leftParts.push(`남은 수량 ${itemLeft.join(' · ')}`);
+    await slackSafe(
+      [
+        `📌 ${o.test ? '[테스트] ' : ''}${ev.title} 들어옴 — ${reserveLabel(r.day, r.hour)} 수령`,
+        menu,
+        `${o.totalAmount.toLocaleString('ko-KR')}원 · 주문 ${o.orderNumber} · 포스 주문서 나감`,
+        ...leftParts,
+      ].join('\n')
+    );
+  } catch (e) {
+    console.error('[jache] 예약 알림 실패', e instanceof Error ? e.message : e);
+  }
+}
+
 /**
  * PAID 주문을 포스로 보낸다. PAID → POS_SENDING 으로 먼저 잡아 두 번 보내지 않는다.
  * 실패하면 POS_FAILED + 슬랙 → resolvePosFailure(포스 조회 → 있으면 POS_OK, 없으면 자동 환불 + 취소 알림톡).
@@ -87,13 +121,17 @@ export async function sendToPos(orderId: string): Promise<JacheOrder | null> {
 
   if (posDryRun()) {
     console.log('[jache] POS dry-run body:', JSON.stringify(body));
-    return store.update(orderId, { status: 'POS_OK', posOrderId: `DRYRUN-${claimed.id}`, posAttempts: claimed.posAttempts }, ['POS_SENDING']);
+    const dry = await store.update(orderId, { status: 'POS_OK', posOrderId: `DRYRUN-${claimed.id}`, posAttempts: claimed.posAttempts }, ['POS_SENDING']);
+    if (dry) await notifyReserve(dry);
+    return dry;
   }
 
   const r = await createPosOrderWithRetry(body);
   const attempts = claimed.posAttempts + r.attempts;
   if (r.ok) {
-    return store.update(orderId, { status: 'POS_OK', posOrderId: r.posOrderId, posAttempts: attempts, posError: null }, ['POS_SENDING']);
+    const done = await store.update(orderId, { status: 'POS_OK', posOrderId: r.posOrderId, posAttempts: attempts, posError: null }, ['POS_SENDING']);
+    if (done) await notifyReserve(done);
+    return done;
   }
 
   // 재시도 끝에 4xx 가 오면 첫 시도가 실제로는 들어갔을 수도 있다 (중복 orderKey 거부) → 포스 확인 문구를 남긴다
