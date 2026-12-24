@@ -12,7 +12,7 @@ import { setRemember } from '@/lib/jache/remember.server';
 import { clearKakaoPending, getKakaoPending, saveKakaoLink } from '@/lib/jache/kakao.server';
 import { getClientIp, rateLimitHit, failClosed503, TRY_LATER_MESSAGE } from '@/lib/rateLimit.server';
 import { fetchCatalogFresh, fetchReserveItems } from '@/lib/tossplace';
-import { parseReserve, reserveDays, reserveHours, reserveLabel, reserveOpenNow } from '@/lib/jache/reserve';
+import { parseReserve, reserveAcceptNow, reserveDays, reserveHours, reserveLabel } from '@/lib/jache/reserve';
 import { reserveLeft } from '@/lib/jache/reserve.server';
 import { priceCart, orderName } from '@/lib/jache/pricing';
 import { REQUESTS, cleanOrderMessage, ORDER_MESSAGE_PREFIX, hhmm, kstNow, pickupState } from '@/lib/jache/cart';
@@ -43,16 +43,19 @@ export async function POST(req: NextRequest) {
 
   // 픽업 시간: 지금 영업 상태로 다시 확인
   const st = pickupState(kstNow());
-  if (st.state !== 'open') return bad(st.state === 'closedDay' ? '오늘은 쉬는 날이에요' : '오늘 주문이 끝났어요');
+  const reserve = parseReserve(body?.pickup);
+  // 밤·쉬는 날에도 받는 예약(떡국용)은 영업 상태를 보지 않는다 — 포스 주문서는 가게가 열리면 나간다
+  if (st.state !== 'open' && !reserve?.event.anytime) return bad(st.state === 'closedDay' ? '오늘은 쉬는 날이에요' : '오늘 주문이 끝났어요');
   let pickup: string;
   let pickupLabel: string;
-  const reserve = parseReserve(body?.pickup);
   const afterMin = typeof body?.pickup === 'string' ? /^m(0|5|10|15|20)$/.exec(body.pickup) : null;
   if (reserve) {
-    if (!reserveOpenNow(kstNow())) return bad('예약은 오전 9시 ~ 밤 9시에 받아요');
+    if (!reserveAcceptNow(reserve.event, kstNow())) return bad('예약은 오전 9시 ~ 밤 9시에 받아요');
     if (!reserveDays(reserve.event).some((d) => d.date === reserve.day.date) || !reserveHours(reserve.event, reserve.day.date).includes(reserve.hour)) return bad('받는 시간을 다시 골라 주세요');
     pickup = body.pickup;
     pickupLabel = reserveLabel(reserve.day, reserve.hour);
+  } else if (st.state !== 'open') {
+    return bad('오늘 주문이 끝났어요'); // 위에서 이미 걸러짐 (타입 좁히기용)
   } else if (afterMin) {
     // m0 = 바로 픽업(기본), m10·15·20 = 나중에 픽업 (사장님 11-20). m5 는 이미 열린 화면 호환용으로 받아 줌
     if (!st.canNow) return bad('픽업 시간을 다시 골라 주세요');

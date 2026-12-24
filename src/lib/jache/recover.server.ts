@@ -8,15 +8,23 @@
  *  ② PAID·POS_SENDING 인데 결제 30분 넘음(주방에 너무 늦음) → POS_FAILED 로 바꾸고 마무리
  *  ③ POS_FAILED 로 3분 넘게 있고 「[자동환불 안 됨]」 표시가 없음 → 마무리(포스 조회 → 있으면 접수로, 없으면 자동 환불)
  *  결제 12시간 넘은 주문은 건드리지 않는다. 한 번 실행에 포스 재전송은 1건만(재전송은 최대 약 50초 걸림).
+ *
+ *  ④ 밤·쉬는 날에도 받는 예약(reserve.ts anytime — 떡국용)은 위 ①~③에서 빼고 따로 본다 (사장님 12-24 밤 「떡국용 만두·육수 예약 페이지 열어」):
+ *     결제만 된 채(PAID) 기다리는 게 정상이라 「멈춤」 알림·30분 뒤 환불을 하지 않는다. 가게가 열리면(posSendAt, 영업일 09:20~21:00)
+ *     결제 순서대로 포스에 보내고 접수 알림톡을 보낸다. 받는 날이 며칠 뒤라 결제 7일 안이면 계속 본다.
  */
 import { orderStore } from './orderStore.server';
 import { sendToPos } from './checkout.server';
 import { isOnHold, resolvePosFailure, slackSafe } from './refund.server';
 import { notifyOrder } from '@/lib/alimtalk';
+import { parseReserve, posSendAt } from './reserve';
 
 export const STUCK_MIN = 3;
 export const RESEND_WINDOW_MIN = 30;
 export const MAX_AGE_H = 12;
+export const RESERVE_MAX_AGE_H = 7 * 24;
+
+const isAnytimeReserve = (o: { pickup: string }) => !!parseReserve(o.pickup)?.event.anytime;
 
 export async function recoverJacheOrders(now = Date.now()) {
   const store = orderStore();
@@ -32,6 +40,7 @@ export async function recoverJacheOrders(now = Date.now()) {
   let resent = 0;
   for (const o of list) {
     if (Date.now() - started > 40_000) break; // 남은 건 다음 실행
+    if (isAnytimeReserve(o)) continue; // ④에서 따로 본다
     const idleMin = (now - Date.parse(o.updatedAt)) / 60_000;
     if (idleMin < STUCK_MIN) continue; // 지금 다른 실행이 처리 중일 수 있음
     const paidMin = (now - Date.parse(o.paidAt ?? o.updatedAt)) / 60_000;
@@ -61,6 +70,35 @@ export async function recoverJacheOrders(now = Date.now()) {
       log.push(`${o.id} failed→${await resolvePosFailure(o.id)}`);
     }
   }
+  // ④ 밤·쉬는 날에 받아 둔 예약: 가게가 열렸을 때만 포스로
+  let waiting = 0;
+  try {
+    const reserves = (await store.listReserveForRecovery(new Date(now - RESERVE_MAX_AGE_H * 3600_000).toISOString())).filter(isAnytimeReserve);
+    const openNow = posSendAt(now) <= now;
+    for (const o of reserves) {
+      if ((now - Date.parse(o.updatedAt)) / 60_000 < STUCK_MIN) continue; // 방금 결제됐거나 다른 실행이 처리 중
+      if (o.status === 'POS_FAILED') {
+        if (!isOnHold(o)) log.push(`${o.id} reserve-failed→${await resolvePosFailure(o.id)}`);
+        continue;
+      }
+      if (!openNow) {
+        waiting++;
+        continue; // 가게가 열릴 때까지 PAID 그대로
+      }
+      if (Date.now() - started > 25_000) break; // 남은 건 5분 뒤 다음 실행 (한 건이 최대 약 50초)
+      // 죽은 실행이 잡아 둔 POS_SENDING 은 PAID 로 풀어 다시 보낸다 (같은 주문키는 포스가 두 번 받지 않는다)
+      if (o.status === 'POS_SENDING') {
+        if (!(await store.update(o.id, { status: 'PAID' }, ['POS_SENDING']))) continue;
+        await slackSafe(`⏳ 예약 주문이 포스 전송에서 멈춰 있어 다시 보냅니다\n주문 ${o.orderNumber} (${o.id})`);
+      }
+      const after = await sendToPos(o.id, now);
+      if (after?.status === 'POS_OK') await notifyOrder('received', after);
+      log.push(`${o.id} reserve-send→${after?.status}`);
+      if (after?.status !== 'POS_OK') break; // 포스가 안 받으면 이번 실행은 여기까지
+    }
+  } catch (e) {
+    console.error('[jache-recover] 예약 조회 실패', e instanceof Error ? e.message : e);
+  }
   if (log.length) console.log('[jache-recover]', log.join(', '));
-  return { ok: true, candidates: list.length, handled: log };
+  return { ok: true, candidates: list.length, reserveWaiting: waiting, handled: log };
 }

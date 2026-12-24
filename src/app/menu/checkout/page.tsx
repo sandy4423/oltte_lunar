@@ -171,7 +171,10 @@ function Checkout({ reserveCode }: { reserveCode: string | null }) {
   useEventLeft(); // 한정 행사가 다 나갔으면 화면 할인도 끈다 (다시 그리기용)
   const secondAmt = secondOn ? Math.min(SECOND_ORDER_AMOUNT, Math.max(0, cart.total - 1)) : 0;
   const payTotal = cart.total - secondAmt;
-  const ready = open?.state === 'open' && pickup !== null && v.isPhoneVerified && agree;
+  // 밤·쉬는 날에도 받는 예약(떡국용)은 영업 상태와 상관없이 결제까지 간다
+  const anytime = !!rsv?.event.anytime;
+  const isOpen = anytime || open?.state === 'open';
+  const ready = isOpen && (!!rsv || pickup !== null) && v.isPhoneVerified && agree; // 예약은 받는 시간을 이미 골라서 온다
 
   const pay = async () => {
     setPayError(null);
@@ -315,10 +318,10 @@ function Checkout({ reserveCode }: { reserveCode: string | null }) {
             </Card>
             </>)}
 
-            {open?.state === 'closedDay' && <ClosedCard text="오늘은 쉬는 날이에요" sub="수요일 09:00부터 주문할 수 있어요" />}
-            {open?.state === 'ended' && <ClosedCard text="오늘 주문이 끝났어요" sub="내일 09:00부터 주문할 수 있어요" />}
+            {!anytime && open?.state === 'closedDay' && <ClosedCard text="오늘은 쉬는 날이에요" sub="수요일 09:00부터 주문할 수 있어요" />}
+            {!anytime && open?.state === 'ended' && <ClosedCard text="오늘 주문이 끝났어요" sub="내일 09:00부터 주문할 수 있어요" />}
 
-            {open?.state === 'open' && (
+            {isOpen && (
               <>
                 {step === 'review' && (<>
                 {/* 픽업 — 기본 바로 픽업, 나중에 픽업 → 10·15·20분 뒤 (사장님 11-20) */}
@@ -558,7 +561,7 @@ function Checkout({ reserveCode }: { reserveCode: string | null }) {
             {step === 'review' ? (
               <button
                 onClick={goPhone}
-                disabled={open?.state !== 'open'}
+                disabled={!isOpen}
                 className="flex h-14 w-full items-center justify-between rounded-2xl bg-brand-dark px-5 text-base font-bold text-white transition active:scale-[0.98] disabled:opacity-40"
               >
                 <span>이대로 주문</span>
@@ -566,7 +569,7 @@ function Checkout({ reserveCode }: { reserveCode: string | null }) {
               </button>
             ) : (
               <>
-                {open?.state === 'open' && (
+                {isOpen && (
                   <p className="mb-2 flex justify-between text-[13px] text-zinc-500">
                     <span className="tabular-nums" data-no-text>{v.phone ? fmtPhone(v.phone) : '휴대폰 번호 필요'}</span>
                     <span>{pickupLabel} 픽업</span>
@@ -575,7 +578,7 @@ function Checkout({ reserveCode }: { reserveCode: string | null }) {
                 {payError && <p className="mb-2 text-center text-sm font-semibold text-red-600">{payError}</p>}
                 <button
                   onClick={pay}
-                  disabled={!flags.pay || busy || open?.state !== 'open'}
+                  disabled={!flags.pay || busy || !isOpen}
                   className={`flex h-14 w-full items-center justify-between rounded-2xl bg-brand-dark px-5 text-base font-bold text-white transition active:scale-[0.98] disabled:opacity-40 ${
                     ready ? '' : 'opacity-60'
                   }`}

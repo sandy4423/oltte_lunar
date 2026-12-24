@@ -6,7 +6,8 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { paymentsEnabled, tossKeys } from '@/lib/jache/config.server';
 import { orderStore, verifyOrderTokenFor, isOrderId } from '@/lib/jache/orderStore.server';
-import { confirmTossPayment, sendToPos } from '@/lib/jache/checkout.server';
+import { confirmTossPayment, notifyReserve, sendToPos } from '@/lib/jache/checkout.server';
+import { posSendTiming } from '@/lib/jache/reserve';
 import { notifyOrder } from '@/lib/alimtalk';
 import { secondOrderStillOpen } from '@/lib/jache/secondOrder.server';
 
@@ -69,5 +70,7 @@ export async function POST(req: NextRequest) {
   const after = await sendToPos(orderId);
   // 접수 알림: 문자는 보내지 않는다(사장님 11-19). 11-26 사장님 승인으로 알림톡만 — 포스에 들어간(POS_OK) 주문만, 문자 대체 없음
   if (after?.status === 'POS_OK') await notifyOrder('received', after);
+  // 밤·쉬는 날에 받은 예약(떡국용): 결제까지만 됨 — 포스 주문서·접수 알림톡은 가게가 열리면(되살피기 크론). 사장님께는 지금 한 번 알린다
+  else if (after?.status === 'PAID' && posSendTiming(after.pickup) === 'wait') await notifyReserve(after, 'waiting');
   return res({ success: true, status: after?.status ?? 'PAID', simulated: c.simulated });
 }

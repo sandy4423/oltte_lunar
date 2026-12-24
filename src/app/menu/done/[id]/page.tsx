@@ -28,6 +28,9 @@ export default async function DonePage({ params, searchParams }: { params: { id:
   const paidN = cancelled || !thirdGiftWindowOpen() ? null : await paidCountForPhone(o.phone, o.test);
   const nextThird = paidN === 1 || paidN === 2;
   const sent = o.status === 'POS_OK';
+  // 밤·쉬는 날에도 받는 예약(떡국용): 결제되면 예약은 끝난 것 — 포스 주문서는 가게가 열리면 나간다. 「확인 중·늦어지고 있어요」를 띄우지 않는다
+  const rsvAnytime = !!parseReserve(o.pickup)?.event.anytime;
+  const booked = rsvAnytime && (sent || o.status === 'PAID' || o.status === 'POS_SENDING');
   // 떡국용 예약을 받는 동안엔 빙수 배너 자리에 떡국용 예약 버튼 (사장님 12-24). 떡국용을 방금 예약한 손님에겐 빙수 배너 그대로
   const tteokguk = RESERVE_EVENTS.tteokguk;
   const showTteokguk = reserveDays(tteokguk).length > 0 && parseReserve(o.pickup)?.event.key !== 'tteokguk';
@@ -38,7 +41,7 @@ export default async function DonePage({ params, searchParams }: { params: { id:
       <div className="mx-auto max-w-xl px-5">
         <section className="pb-8 pt-14 text-center">
           {o.test && <span className="rounded-md bg-amber-100 px-2 py-0.5 text-xs font-bold text-amber-800">시험 주문</span>}
-          <p className="mt-3 text-sm font-semibold text-zinc-500">{cancelled ? '주문 취소' : sent ? '주문 접수' : '가게 확인 중'}</p>
+          <p className="mt-3 text-sm font-semibold text-zinc-500">{cancelled ? '주문 취소' : booked ? '예약 접수' : sent ? '주문 접수' : '가게 확인 중'}</p>
           <p className={`mt-1 text-[56px] font-extrabold leading-none tracking-tight tabular-nums ${cancelled ? 'text-zinc-300' : 'text-[#CC590C]'}`}>{shortNo}</p>
           {cancelled ? (
             <p className="mt-5 text-xl font-bold">{refunded ? `${won(o.totalAmount)} 환불 완료` : '주문이 취소됐어요'}</p>
@@ -46,7 +49,7 @@ export default async function DonePage({ params, searchParams }: { params: { id:
             <>
               <p className="mt-5 text-xl font-bold">{o.pickupLabel} {o.pickup.startsWith('R') ? '수령' : '픽업'}</p>
               <p className="mt-1.5 text-sm text-zinc-500">사거리 모서리, 파출소 대각선 맞은편</p>
-              {!sent && <p className="mt-4 text-sm font-semibold text-red-600">접수가 늦어지고 있어요. 곧 연락드릴게요</p>}
+              {!sent && !booked && <p className="mt-4 text-sm font-semibold text-red-600">접수가 늦어지고 있어요. 곧 연락드릴게요</p>}
             </>
           )}
         </section>

@@ -7,7 +7,7 @@ import { buildPosOrderBody, createPosOrderWithRetry, fetchCatalogFresh } from '@
 import { posDryRun, type TossKeys } from './config.server';
 import { orderStore, type JacheOrder } from './orderStore.server';
 import { resolvePosFailure } from './refund.server';
-import { parseReserve, reserveItemOf, reserveLabel } from './reserve';
+import { parseReserve, posSendAt, posSendTiming, reserveItemOf, reserveLabel } from './reserve';
 import { reserveLeft } from './reserve.server';
 
 const TOSS_API = 'https://api.tosspayments.com/v1';
@@ -55,8 +55,19 @@ export function posMemo(o: JacheOrder): string {
 
 const slackSafe = (text: string) => sendSlackMessage(text).catch((e) => console.error('[jache] slack', e instanceof Error ? e.message : e));
 
-/** 예약 주문이 포스에 들어가면 슬랙으로 알린다 (무엇을·언제 받는지·남은 수량). 일반 포장 주문은 알리지 않는다. 알림 실패가 주문을 막지 않게 전부 삼킨다 */
-async function notifyReserve(o: JacheOrder): Promise<void> {
+const kstStamp = (ms: number) => {
+  const p = new Intl.DateTimeFormat('ko-KR', { timeZone: 'Asia/Seoul', month: 'numeric', day: 'numeric', weekday: 'short', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(new Date(ms));
+  const g = (t: string) => p.find((x) => x.type === t)?.value ?? '';
+  return `${g('month')}/${g('day')}(${g('weekday')}) ${g('hour')}:${g('minute')}`;
+};
+
+/**
+ * 예약 주문 슬랙 알림 (무엇을·언제 받는지·남은 수량). 일반 포장 주문은 알리지 않는다. 알림 실패가 주문을 막지 않게 전부 삼킨다.
+ *  - sent: 결제하자마자 포스에 들어감 (영업 중 예약)
+ *  - waiting: 밤·쉬는 날에 결제만 됨 — 포스 주문서는 가게가 열리면 나간다 (결제 직후 한 번, pay/confirm)
+ *  - sentLater: 미리 받아 둔 예약이 가게가 열려 포스에 들어감 (새 예약이 아님)
+ */
+export async function notifyReserve(o: JacheOrder, phase: 'sent' | 'waiting' | 'sentLater' = 'sent'): Promise<void> {
   const r = parseReserve(o.pickup);
   if (!r) return;
   try {
@@ -75,14 +86,16 @@ async function notifyReserve(o: JacheOrder): Promise<void> {
     if (day.limit != null && day.date in left.days) leftParts.push(`${day.label} 남은 ${left.days[day.date]}개 (한도 ${day.limit})`);
     const itemLeft = ev.items.filter((i) => i.limit != null && i.id in left.items).map((i) => `${i.name} ${left.items[i.id]}`);
     if (itemLeft.length) leftParts.push(`남은 수량 ${itemLeft.join(' · ')}`);
-    await slackSafe(
-      [
-        `📌 ${o.test ? '[테스트] ' : ''}${ev.title} 들어옴 — ${reserveLabel(r.day, r.hour)} 수령`,
-        menu,
-        `${o.totalAmount.toLocaleString('ko-KR')}원 · 주문 ${o.orderNumber} · 포스 주문서 나감`,
-        ...leftParts,
-      ].join('\n')
-    );
+    const t = o.test ? '[테스트] ' : '';
+    const when = `${reserveLabel(r.day, r.hour)} 수령`;
+    const pay = `${o.totalAmount.toLocaleString('ko-KR')}원 · 주문 ${o.orderNumber}`;
+    const lines =
+      phase === 'waiting'
+        ? [`📌 ${t}${ev.title} 들어옴 (결제 완료) — ${when}`, menu, pay, `포스 주문서는 가게 문 열면 나갑니다 (${kstStamp(posSendAt(Date.parse(o.paidAt ?? '') || Date.now()))})`, ...leftParts]
+        : phase === 'sentLater'
+          ? [`🧾 ${t}미리 받아 둔 ${ev.title} — 포스 주문서 나감 · ${when}`, menu, pay]
+          : [`📌 ${t}${ev.title} 들어옴 — ${when}`, menu, `${pay} · 포스 주문서 나감`, ...leftParts];
+    await slackSafe(lines.join('\n'));
   } catch (e) {
     console.error('[jache] 예약 알림 실패', e instanceof Error ? e.message : e);
   }
@@ -92,11 +105,17 @@ async function notifyReserve(o: JacheOrder): Promise<void> {
  * PAID 주문을 포스로 보낸다. PAID → POS_SENDING 으로 먼저 잡아 두 번 보내지 않는다.
  * 실패하면 POS_FAILED + 슬랙 → resolvePosFailure(포스 조회 → 있으면 POS_OK, 없으면 자동 환불 + 취소 알림톡).
  * 이 함수가 도중에 죽어 PAID·POS_SENDING·POS_FAILED 로 남아도 /api/cron/jache-recover 가 5분마다 이어서 처리한다.
+ * 밤·쉬는 날에 받은 예약(posSendTiming = 'wait')은 보내지 않고 PAID 로 둔다 — 가게가 열리면(09:20~) 되살피기 크론이 이 함수를 다시 불러 보낸다.
+ * now 는 시험용(시각을 바꿔 계산).
  */
-export async function sendToPos(orderId: string): Promise<JacheOrder | null> {
+export async function sendToPos(orderId: string, now = Date.now()): Promise<JacheOrder | null> {
   const store = orderStore();
+  const cur = await store.get(orderId);
+  if (cur?.status === 'PAID' && posSendTiming(cur.pickup, now) === 'wait') return cur;
   const claimed = await store.update(orderId, { status: 'POS_SENDING' }, ['PAID']);
   if (!claimed) return store.get(orderId);
+  // 결제 때는 가게가 닫혀 있어 미뤄 둔 예약인가 (알림 문구용)
+  const later = !!claimed.paidAt && posSendTiming(claimed.pickup, Date.parse(claimed.paidAt)) === 'wait';
 
   let priceMeta;
   try {
@@ -122,7 +141,7 @@ export async function sendToPos(orderId: string): Promise<JacheOrder | null> {
   if (posDryRun()) {
     console.log('[jache] POS dry-run body:', JSON.stringify(body));
     const dry = await store.update(orderId, { status: 'POS_OK', posOrderId: `DRYRUN-${claimed.id}`, posAttempts: claimed.posAttempts }, ['POS_SENDING']);
-    if (dry) await notifyReserve(dry);
+    if (dry) await notifyReserve(dry, later ? 'sentLater' : 'sent');
     return dry;
   }
 
@@ -130,7 +149,7 @@ export async function sendToPos(orderId: string): Promise<JacheOrder | null> {
   const attempts = claimed.posAttempts + r.attempts;
   if (r.ok) {
     const done = await store.update(orderId, { status: 'POS_OK', posOrderId: r.posOrderId, posAttempts: attempts, posError: null }, ['POS_SENDING']);
-    if (done) await notifyReserve(done);
+    if (done) await notifyReserve(done, later ? 'sentLater' : 'sent');
     return done;
   }
 

@@ -9,7 +9,7 @@ import { useRouter } from 'next/navigation';
 import { Plus, Trash2 } from 'lucide-react';
 import type { CartLine, MenuItem } from '@/lib/jache/types';
 import { choiceSummary, kstNow, lineKey, lineTotal, won } from '@/lib/jache/cart';
-import { RESERVE_EVENTS, getReserveMode, hourLabel, parseReserve, reserveCartKey, reserveCode, reserveDays, reserveHours, reserveItemOf, reserveLabel, reserveOpenNow, setReserveMode, type ReserveDay, type ReserveKey, type ReserveLeft } from '@/lib/jache/reserve';
+import { RESERVE_EVENTS, getReserveMode, hourLabel, parseReserve, reserveCartKey, reserveCode, reserveDays, reserveHours, reserveItemOf, reserveLabel, reserveAcceptNow, setReserveMode, type ReserveDay, type ReserveKey, type ReserveLeft } from '@/lib/jache/reserve';
 import { useJacheCart } from '@/hooks/useJacheCart';
 import { ItemSheet, Stepper } from '@/components/jache/ItemSheet';
 
@@ -50,7 +50,7 @@ export function ReservePage({ eventKey }: { eventKey: ReserveKey }) {
   useEffect(() => {
     const tick = () => {
       setDays(reserveDays(ev));
-      setEnded(!reserveOpenNow(kstNow())); // 포스가 켜져 있어야 주문서가 나온다
+      setEnded(!reserveAcceptNow(ev, kstNow())); // 포스가 켜져 있어야 주문서가 나온다 (anytime 예약은 밤에도 받고 아침에 보낸다)
     };
     tick();
     // 결제 화면에서 「바꾸기」로 돌아오면 고른 날·시간을 살린다
