@@ -65,6 +65,8 @@ export const RESERVE_EVENTS: Record<ReserveKey, ReserveEvent> = {
     days: [
       { date: '2026-12-24', label: '12/24(목)', limit: 10 },
       { date: '2026-12-25', label: '12/25(금)', limit: 30 },
+      { date: '2026-12-26', label: '12/26(토)', limit: 30 }, // 사장님 12-24 밤 「만두전골은 토요일 일요일도 예약해서 살 수 있도록 이번 주말에 열어놔」
+      { date: '2026-12-27', label: '12/27(일)', limit: 30 },
     ],
     hours: [15, 16, 17, 18, 19, 20, 21], // 사장님 12-24 「오후 3시부터 저녁 9시까지」
   },
