@@ -11,7 +11,7 @@
  */
 import { NextRequest, NextResponse } from 'next/server';
 import { createHmac, timingSafeEqual } from 'node:crypto';
-import { orderStore, type JacheOrder } from '@/lib/jache/orderStore.server';
+import { orderStore, type JacheOrder, posKeyOf, posResendMark } from '@/lib/jache/orderStore.server';
 import { notifyOrder, type AlimtalkKey } from '@/lib/alimtalk';
 import { refundOrder, slackSafe } from '@/lib/jache/refund.server';
 import { findPosOrderByKey } from '@/lib/tossplace';
@@ -91,6 +91,12 @@ export async function POST(req: NextRequest) {
   if (o.status === 'CANCELLED' || o.status === 'PENDING') return ok();
 
   if (type === CANCEL_EVENT) {
+    // 포스 주문서만 취소하고 나중에 다시 보낼 주문(재전송키 표시): 옛 주문서의 취소 알림이 뒤늦게 또 와도 환불하지 않는다.
+    // 2026-12-26: 떡국용 예약 2건의 포스 주문서를 취소했더니 여기서 자동 환불을 시도했다(토스가 거절해 돈은 안 나감)
+    if (posResendMark(o) && orderKey !== posKeyOf(o)) {
+      console.log('[pos-webhook] 다시 보낼 예약의 옛 주문서 취소 — 환불 안 함', o.id);
+      return ok();
+    }
     await handlePosCancel(o);
     return ok(); // 환불 실패도 200 — 슬랙·보류 표시로 사람이 처리(토스가 같은 이벤트를 계속 다시 보내지 않게)
   }
@@ -114,7 +120,7 @@ export async function POST(req: NextRequest) {
  * (조회 권한 문제로 매번 500 을 주면 토스가 웹훅 전체를 끊을 수 있어서).
  */
 async function handlePosCancel(o: JacheOrder) {
-  const look = await findPosOrderByKey(o.id);
+  const look = await findPosOrderByKey(posKeyOf(o));
   if ('found' in look && look.found && look.orderState !== 'CANCELLED') {
     console.error('[pos-webhook] 취소 이벤트인데 포스 주문은', look.orderState, o.id);
     await slackSafe(`⚠️ 포스 「주문 취소」 알림이 왔는데 포스 주문은 ${look.orderState} 상태라 환불하지 않았어요\n주문 ${o.orderNumber} (${o.id}) — 포스에서 확인해 주세요`);

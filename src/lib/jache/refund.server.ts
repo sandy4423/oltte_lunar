@@ -15,7 +15,7 @@ import { sendSlackMessage } from '@/lib/slack';
 import { notifyOrder } from '@/lib/alimtalk';
 import { findPosOrderByKey, type PosLookup } from '@/lib/tossplace';
 import { isTestMode, tossKeys } from './config.server';
-import { orderStore, type JacheOrder, type JacheStatus } from './orderStore.server';
+import { orderStore, type JacheOrder, type JacheStatus, posKeyOf } from './orderStore.server';
 
 const TOSS_API = 'https://api.tosspayments.com/v1';
 const SIM_PREFIX = 'SIM_';
@@ -164,7 +164,7 @@ export async function resolvePosFailure(orderId: string, lookup: (key: string) =
     o = await store.get(orderId);
     if (!o || o.status !== 'POS_FAILED' || isOnHold(o)) return 'none';
 
-    const look = await lookup(o.id);
+    const look = await lookup(posKeyOf(o));
     if ('error' in look) {
       await hold(o, `포스 조회가 안 돼 들어갔는지 모름 (${look.error})`, 'pos_failed');
       return 'hold';

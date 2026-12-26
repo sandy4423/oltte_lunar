@@ -97,6 +97,21 @@ interface Backend {
 const PAID_STATUSES: JacheStatus[] = ['PAID', 'POS_SENDING', 'POS_OK', 'POS_FAILED'];
 
 const RECOVERY_STATUSES: JacheStatus[] = ['PAID', 'POS_SENDING', 'POS_FAILED'];
+
+/**
+ * 포스에 보낼 주문 열쇠(orderKey). 보통은 우리 주문 id 그대로.
+ * 포스 주문서를 한 번 취소하고 나중에 다시 보내야 하는 주문은 pos_error 에 「[재전송키 R2]」 표시를 두면 `<id>-R2` 로 보낸다
+ * (토스는 같은 열쇠를 두 번 받지 않는다 — 취소된 주문의 열쇠도 다시 못 쓴다).
+ * 2026-12-26: 받는 날보다 며칠 먼저 포스로 나간 떡국용 예약 2건을 포스에서 취소하고 받는 날 아침에 다시 보내려고 만듦.
+ */
+export const POS_RESEND_RE = /\[재전송키 (R\d+)\]/;
+export const posResendMark = (o: { posError?: string | null }): string => POS_RESEND_RE.exec(o.posError ?? '')?.[0] ?? '';
+export const posKeyOf = (o: { id: string; posError?: string | null }): string => {
+  const m = POS_RESEND_RE.exec(o.posError ?? '');
+  return m ? `${o.id}-${m[1]}` : o.id;
+};
+/** 포스가 돌려준 열쇠(`<id>-R2` 일 수 있음) → 우리 주문 id */
+const baseKey = (k: string) => k.replace(/-R\d+$/, '');
 const safeKey = (s: string) => s.replace(/[^0-9A-Za-z_-]/g, '');
 
 function fresh(o: NewOrder, id: string, date: string, dailyNo: number): JacheOrder {
@@ -182,7 +197,7 @@ const fileBackend: Backend = {
       return next;
     }),
   findByPos: async (posOrderId, orderKey) => {
-    for (const o of await readAll()) if (!o.test && ((posOrderId && o.posOrderId === posOrderId) || (orderKey && o.id === orderKey))) return o;
+    for (const o of await readAll()) if (!o.test && ((posOrderId && o.posOrderId === posOrderId) || (orderKey && o.id === baseKey(orderKey)))) return o;
     return null;
   },
   listForRecovery: async (sinceIso) =>
@@ -284,7 +299,7 @@ const dbBackend: Backend = {
   },
   async findByPos(posOrderId, orderKey) {
     const a = safeKey(posOrderId);
-    const b = safeKey(orderKey);
+    const b = safeKey(baseKey(orderKey));
     if (!a && !b) return null;
     const supabase: any = createServerSupabaseClient();
     const conds = [a && `pos_order_id.eq.${a}`, b && `id.eq.${b}`].filter(Boolean).join(',');

@@ -5,7 +5,7 @@
 import { sendSlackMessage } from '@/lib/slack';
 import { buildPosOrderBody, createPosOrderWithRetry, fetchCatalogFresh } from '@/lib/tossplace';
 import { posDryRun, type TossKeys } from './config.server';
-import { orderStore, type JacheOrder } from './orderStore.server';
+import { orderStore, type JacheOrder, posKeyOf, posResendMark } from './orderStore.server';
 import { resolvePosFailure } from './refund.server';
 import { parseReserve, posSendTiming, reservePosAt, reserveItemOf, reserveLabel } from './reserve';
 import { reserveLeft } from './reserve.server';
@@ -124,7 +124,7 @@ export async function sendToPos(orderId: string, now = Date.now()): Promise<Jach
     priceMeta = undefined; // 가격 칸 기본값으로 보낸다
   }
   const body = buildPosOrderBody({
-    orderKey: claimed.id,
+    orderKey: posKeyOf(claimed), // 보통은 주문 id, 다시 보내는 주문은 <id>-R2 (orderStore.server.ts posKeyOf)
     orderNumber: claimed.orderNumber,
     lines: claimed.lines,
     listPrice: claimed.listPrice,
@@ -156,7 +156,7 @@ export async function sendToPos(orderId: string, now = Date.now()): Promise<Jach
   // 재시도 끝에 4xx 가 오면 첫 시도가 실제로는 들어갔을 수도 있다 (중복 orderKey 거부) → 포스 확인 문구를 남긴다
   const maybeDup = r.attempts > 1 && !r.retryable;
   const err = `${r.error}${maybeDup ? ' (앞선 시도가 들어갔을 수 있음 — 포스 현황 확인)' : ''}`;
-  const failed = await store.update(orderId, { status: 'POS_FAILED', posAttempts: attempts, posError: err.slice(0, 1000) }, ['POS_SENDING']);
+  const failed = await store.update(orderId, { status: 'POS_FAILED', posAttempts: attempts, posError: `${posResendMark(claimed)}${err}`.slice(0, 1000) }, ['POS_SENDING']); // 재전송키 표시는 남긴다
   // 먼저 실패를 알리고(이 함수가 시간 한도로 죽어도 남게), 이어서 자동 마무리: 포스 조회 → 있으면 접수로 바로잡고, 없으면 자동 환불 + 취소 알림톡 (사장님 11-26 D2)
   await slackSafe(
     [
