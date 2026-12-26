@@ -6,7 +6,7 @@ import type { CartChoice, CartLine, MenuItem, MenuOptionGroup } from '@/lib/jach
 import { lineKey, won } from '@/lib/jache/cart';
 import { discountTitles, isFreeChoice, unitDiscountFor } from '@/lib/jache/discounts';
 import { Price } from './Price';
-import { JACHE_DEFAULT_CHOICES } from '@/lib/jache/layout';
+import { JACHE_DEFAULT_CHOICES, JACHE_LIST_PRICE } from '@/lib/jache/layout';
 
 type Picked = Record<string, Record<string, number>>; // optionId -> choiceId -> qty
 
@@ -126,7 +126,9 @@ export function ItemSheet({ item, onClose, onAdd }: Props) {
             <h2 className="text-xl font-bold tracking-tight text-zinc-900">{item.title}</h2>
             {item.description && <p className="mt-1.5 whitespace-pre-line text-sm leading-relaxed text-zinc-500">{item.description}</p>}
             <p className="mt-2 text-lg font-semibold text-zinc-900">
-              <Price pay={item.price - baseDiscount} list={item.price} labels={discountTitles({ itemId: item.id, title: item.title }, item.price)} />
+              {JACHE_LIST_PRICE[item.title]
+                ? <Price pay={item.price} list={JACHE_LIST_PRICE[item.title].list} labels={[JACHE_LIST_PRICE[item.title].label]} />
+                : <Price pay={item.price - baseDiscount} list={item.price} labels={discountTitles({ itemId: item.id, title: item.title }, item.price)} />}
             </p>
           </div>
 

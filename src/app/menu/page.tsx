@@ -16,6 +16,7 @@ import { SecondOrderLine } from '@/components/jache/SecondOrderLine';
 import { DangolEventBanner } from '@/components/jache/DangolEventBanner';
 import { ReserveAdBanner } from '@/components/jache/ReserveAdBanner';
 import { ReserveLive } from '@/components/jache/ReserveLive';
+import { JACHE_LIST_PRICE } from '@/lib/jache/layout';
 import { useEventLeft } from '@/hooks/useEventLeft';
 import { useSecondOrder, useThirdGift } from '@/hooks/useSecondOrder';
 import { ThirdGiftLine } from '@/components/jache/ThirdGiftLine';
@@ -198,7 +199,7 @@ function ItemCard({ item, inCart, onOpen, onQuick }: { item: MenuItem; inCart: n
         </span>
         {item.description && <span className="mt-1 line-clamp-2 whitespace-pre-line text-[13px] leading-snug text-zinc-500">{item.description}</span>}
         <span className="mt-auto pt-2 text-[15px] font-semibold tabular-nums text-zinc-900">
-          {item.soldOut ? '품절' : <Price pay={item.price - Math.min(unitDiscountFor({ itemId: item.id, title: item.title }, item.price), item.price)} list={item.price} labels={discountTitles({ itemId: item.id, title: item.title }, item.price)} />}
+          {item.soldOut ? '품절' : JACHE_LIST_PRICE[item.title] ? <Price pay={item.price} list={JACHE_LIST_PRICE[item.title].list} labels={[JACHE_LIST_PRICE[item.title].label]} /> : <Price pay={item.price - Math.min(unitDiscountFor({ itemId: item.id, title: item.title }, item.price), item.price)} list={item.price} labels={discountTitles({ itemId: item.id, title: item.title }, item.price)} />}
         </span>
       </button>
       {/* 사진을 눌러도 담긴다 (사장님 11-19 「카드를 그냥 눌러도 메뉴 추가될수있도록」) */}

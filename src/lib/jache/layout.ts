@@ -73,6 +73,18 @@ export const JACHE_DEFAULT_CHOICES: Record<string, Record<string, string>> = {
   '주말 온가족 세트': { '면 1': '쫄우동 (따로 포장)', '면 2': '쫄우동 (따로 포장)', '교자 1': '교자 고기', '교자 2': '교자 고기', '서비스 음료': '제로식혜 1개 (무료)' },
 };
 
+/**
+ * 세트 값 옆에 줄긋기로 보여 줄 「따로 시킬 때 값」과 할인 이름 — 화면 표시용일 뿐, 받는 돈은 포스 상품 가격 그대로다.
+ * 사장님 2026-12-26(쫄우동 세트의 「13,500원 14,500원 / 세트할인」 캡처) 「가격을 이거랑 동일한 방식으로 표현하자」.
+ *  - 연말 온가족 전골세트: 시원 전골 16,900 + 교자 6,500×2 + 쫄우동 8,000 + 왕만두 2,000×2 + 칼국수사리 2,000 + 제로식혜 1,600 = 45,500
+ *  - 주말 온가족 세트: 쫄우동 8,000×2 + 교자 6,500×2 + 왕만두 2,000 + 제로식혜 1,600 = 32,600
+ * 단품 값이 바뀌면 여기도 고친다(세트 값보다 작거나 같으면 줄긋기는 안 보인다).
+ */
+export const JACHE_LIST_PRICE: Record<string, { list: number; label: string }> = {
+  '연말 온가족 전골세트': { list: 45500, label: '세트할인' },
+  '주말 온가족 세트': { list: 32600, label: '세트할인' },
+};
+
 /** 'open' = 자체앱 전용·기간 안, 'closed' = 자체앱 전용·기간 밖, null = 일반 상품 */
 export function jacheOnlyState(title: string, now: Date = new Date()): 'open' | 'closed' | null {
   const r = JACHE_ONLY.find((x) => x.title === title);
