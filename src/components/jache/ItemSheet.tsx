@@ -37,6 +37,7 @@ export function ItemSheet({ item, onClose, onAdd }: Props) {
     return p;
   });
   const [qty, setQty] = useState(1);
+  const [zoom, setZoom] = useState(false);
   const [shake, setShake] = useState<string | null>(null);
   const groupRefs = useRef<Record<string, HTMLElement | null>>({});
 
@@ -98,6 +99,12 @@ export function ItemSheet({ item, onClose, onAdd }: Props) {
   return (
     <div className="fixed inset-0 z-50 flex items-end justify-center sm:items-center" role="dialog" aria-modal="true" aria-label={item.title}>
       <button aria-label="닫기" className="absolute inset-0 bg-zinc-900/40" onClick={onClose} />
+      {zoom && item.imageUrl && (
+        <button type="button" aria-label="사진 닫기" onClick={() => setZoom(false)} className="fixed inset-0 z-[60] flex items-center justify-center bg-zinc-950/90 p-3">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src={item.imageUrl} alt={item.title} className="max-h-full max-w-full rounded-2xl object-contain" />
+        </button>
+      )}
       <div className="relative flex max-h-[92dvh] w-full flex-col overflow-hidden rounded-t-3xl bg-white shadow-2xl sm:max-w-md sm:rounded-3xl">
 
         <div className="relative overflow-y-auto overscroll-contain">
@@ -109,8 +116,11 @@ export function ItemSheet({ item, onClose, onAdd }: Props) {
           <X className="h-5 w-5" />
         </button>
           {item.imageUrl && (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img src={item.imageUrl} alt={item.title} className="aspect-[16/10] w-full bg-zinc-100 object-cover" />
+            // 사진을 누르면 잘리지 않은 전체 사진을 크게 본다 (사장님 2026-12-26 「이쪽 누르면 사진 전체 보이게」)
+            <button type="button" onClick={() => setZoom(true)} aria-label="사진 크게 보기" className="block w-full">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={item.imageUrl} alt={item.title} className="aspect-[16/10] w-full bg-zinc-100 object-cover" />
+            </button>
           )}
           <div className="px-5 pb-4 pt-5">
             <h2 className="text-xl font-bold tracking-tight text-zinc-900">{item.title}</h2>

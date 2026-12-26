@@ -5,6 +5,15 @@ import type { ReserveKey } from '@/lib/jache/reserve';
 
 const POLL_MS = 20_000;
 
+/** 깜빡이는 점 — 과일 화면(.live-dot)과 같은 방식: 8px 점 + 1.6초마다 바깥으로 번지며 사라지는 고리. 움직임 줄이기 설정이면 멈춘다 */
+function LiveDot() {
+  return (
+    <span className="relative inline-block h-2 w-2 shrink-0 rounded-full bg-brand-dark" aria-hidden="true">
+      <span className="absolute -inset-1 rounded-full bg-brand-dark opacity-35 [animation:ping_1.6s_cubic-bezier(0,0,0.2,1)_infinite] motion-reduce:[animation:none]" />
+    </span>
+  );
+}
+
 /**
  * 「지금 N명 보는 중 · 오늘 N명 방문」 한 줄 (사장님 2026-12-26). 숫자는 /api/menu/reserve/live 의 실제 기록.
  * 과일 화면(LiveNow)과 같게: 0 인 쪽은 빼고, 둘 다 0 이거나 불러오지 못하면 아무것도 그리지 않는다. 탭이 숨겨져 있으면 부르지 않는다.
@@ -38,7 +47,7 @@ export function ReserveLive({ eventKey, variant = 'line' }: { eventKey: ReserveK
       <div className="shrink-0 pb-1 text-right text-[13px] leading-snug text-zinc-500" aria-live="polite">
         {n >= 1 && (
           <p className="flex items-center justify-end gap-1.5">
-            <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-brand-dark" aria-hidden="true" />
+            <LiveDot />
             <span>지금 <b className="font-bold tabular-nums text-brand-dark">{n}명</b> 보는 중</span>
           </p>
         )}
@@ -48,7 +57,7 @@ export function ReserveLive({ eventKey, variant = 'line' }: { eventKey: ReserveK
   }
   return (
     <p className="mb-4 flex items-center gap-2 text-[13px] text-zinc-500" aria-live="polite">
-      <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-brand-dark" aria-hidden="true" />
+      <LiveDot />
       <span>
         {n >= 1 && <><b className="font-bold tabular-nums text-brand-dark">지금 {n}명</b> 보는 중</>}
         {n >= 1 && today >= 1 && ' · '}
