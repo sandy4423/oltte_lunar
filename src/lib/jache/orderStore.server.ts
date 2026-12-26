@@ -90,7 +90,11 @@ interface Backend {
   listForRecovery(sinceIso: string): Promise<JacheOrder[]>;
   /** 예약 주문(pickup 이 R…) 중 PAID·POS_SENDING·POS_FAILED — 밤사이 받아 둔 예약을 가게가 열리면 보내려고 더 긴 기간을 본다 */
   listReserveForRecovery(sinceIso: string): Promise<JacheOrder[]>;
+  /** 이 예약(pickup 이 R<code>…)의 결제 끝난 주문 (PAID·POS_SENDING·POS_OK·POS_FAILED) — 떡국 예약 특가 「이미 씀」 확인용 */
+  listPaidReserve(code: string, test: boolean): Promise<JacheOrder[]>;
 }
+
+const PAID_STATUSES: JacheStatus[] = ['PAID', 'POS_SENDING', 'POS_OK', 'POS_FAILED'];
 
 const RECOVERY_STATUSES: JacheStatus[] = ['PAID', 'POS_SENDING', 'POS_FAILED'];
 const safeKey = (s: string) => s.replace(/[^0-9A-Za-z_-]/g, '');
@@ -188,6 +192,7 @@ const fileBackend: Backend = {
       .filter((o) => RECOVERY_STATUSES.includes(o.status) && !!o.paidAt && o.paidAt >= sinceIso && o.pickup.startsWith('R'))
       .sort((a, b) => (a.paidAt! < b.paidAt! ? -1 : 1))
       .slice(0, 60),
+  listPaidReserve: async (code, test) => (await readAll()).filter((o) => PAID_STATUSES.includes(o.status) && o.test === test && o.pickup.startsWith(`R${code}`)),
 };
 
 async function readAll(): Promise<JacheOrder[]> {
@@ -309,6 +314,19 @@ const dbBackend: Backend = {
       .gte('paid_at', sinceIso)
       .order('paid_at', { ascending: true })
       .limit(60);
+    if (error) throw new Error(`jache_orders 조회 실패: ${error.message}`);
+    return (data ?? []).map(fromRow);
+  },
+  async listPaidReserve(code, test) {
+    if (!/^[A-Z]$/.test(code)) return [];
+    const supabase: any = createServerSupabaseClient();
+    const { data, error } = await supabase
+      .from('jache_orders')
+      .select('id, status, is_test, pickup, lines')
+      .eq('is_test', test)
+      .like('pickup', `R${code}20%`)
+      .in('status', PAID_STATUSES)
+      .limit(1000);
     if (error) throw new Error(`jache_orders 조회 실패: ${error.message}`);
     return (data ?? []).map(fromRow);
   },

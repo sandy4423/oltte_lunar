@@ -19,6 +19,8 @@ import { SECOND_ORDER_AMOUNT, SECOND_ORDER_TITLE } from '@/lib/jache/discounts';
 import { useSecondOrder, useThirdGift } from '@/hooks/useSecondOrder';
 import { useEventLeft } from '@/hooks/useEventLeft';
 import { getReserveMode, parseReserve, reserveCartKey, reserveLabel } from '@/lib/jache/reserve';
+import { TTEOKGUK_DEAL_TITLE, tteokgukDealAmount, tteokgukPacks } from '@/lib/jache/tteokgukDeal';
+import { useTteokgukDeal } from '@/hooks/useTteokgukDeal';
 
 const PHONE_KEY = 'jache-phone-v1';
 
@@ -169,8 +171,11 @@ function Checkout({ reserveCode }: { reserveCode: string | null }) {
   const giftOn = giftBase.eligible || !gift || !thirdOn ? giftBase : { ...giftBase, eligible: true };
   const giftLabel = giftBase.eligible ? GIFT_LABEL : THIRD_GIFT_LABEL;
   useEventLeft(); // 한정 행사가 다 나갔으면 화면 할인도 끈다 (다시 그리기용)
-  const secondAmt = secondOn ? Math.min(SECOND_ORDER_AMOUNT, Math.max(0, cart.total - 1)) : 0;
-  const payTotal = cart.total - secondAmt;
+  // 떡국 예약 특가: 완료 화면 팝업 링크로 들어왔고 서버가 자격을 확인해 준 탭만, 떡국용 만두 3팩 이상. 겹치면 2번째 주문 할인 대신 이것만 (서버 pricing.ts 와 같은 규칙)
+  const dealSource = useTteokgukDeal(rsv?.event.key === 'tteokguk');
+  const dealAmt = dealSource ? tteokgukDealAmount(tteokgukPacks(cart.lines), cart.total) : 0;
+  const secondAmt = secondOn && dealAmt === 0 ? Math.min(SECOND_ORDER_AMOUNT, Math.max(0, cart.total - 1)) : 0;
+  const payTotal = cart.total - secondAmt - dealAmt;
   // 밤·쉬는 날에도 받는 예약(떡국용)은 영업 상태와 상관없이 결제까지 간다
   const anytime = !!rsv?.event.anytime;
   const isOpen = anytime || open?.state === 'open';
@@ -195,6 +200,7 @@ function Checkout({ reserveCode }: { reserveCode: string | null }) {
           requests: reqs,
           message: msgOpen ? cleanOrderMessage(msg) : '',
           promo: getClientPromo(),
+          ...(dealSource ? { after: dealSource } : {}),
           agree: true,
         }),
       });
@@ -308,6 +314,12 @@ function Checkout({ reserveCode }: { reserveCode: string | null }) {
                   <p className="flex justify-between text-sm font-semibold text-brand-dark">
                     <span>{SECOND_ORDER_TITLE}</span>
                     <span className="tabular-nums">-{won(secondAmt)}</span>
+                  </p>
+                )}
+                {dealAmt > 0 && (
+                  <p className="flex justify-between text-sm font-semibold text-brand-dark">
+                    <span>{TTEOKGUK_DEAL_TITLE}</span>
+                    <span className="tabular-nums">-{won(dealAmt)}</span>
                   </p>
                 )}
                 <p className="flex items-baseline justify-between">

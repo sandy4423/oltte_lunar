@@ -6,6 +6,7 @@ import type { MenuCategory, MenuItem } from './types';
 import { CHOICE_FREE_RULES, discountsFor } from './discounts';
 import { THIRD_GIFT_LABEL, giftBaseTotal, giftLine, giftStatus, type GiftItem } from './gift';
 import { applySecondOrder } from './secondOrder';
+import { TTEOKGUK_DEAL_MIN_PACKS, applyTteokgukDeal, tteokgukPacks } from './tteokgukDeal';
 
 export interface PricedChoice {
   optionId: string;
@@ -33,7 +34,7 @@ export interface PricedLine {
   /** 증정 줄 (15,000원 이상 제로식혜) — 손님이 담은 게 아니라 서버가 붙인다 */
   gift?: boolean;
   /** 주문 전체 할인(2번째 주문 할인)을 이 줄에 붙인 몫 — 줄 전체 금액(수량 곱 아님). lineDiscount·lineTotal 에 이미 반영됨 */
-  orderDiscount?: { ruleId: string; title: string; amount: number };
+  orderDiscount?: { ruleId: string; title: string; amount: number; source?: string };
 }
 
 export interface PricedCart {
@@ -53,7 +54,7 @@ type Result = { ok: true; value: PricedCart } | { ok: false; error: string };
  * choiceFreeUsed = {규칙 id: 오늘 이미 결제된 무료 개수}. 규칙에 limitUnits 가 있으면 남은 개수까지만 할인하고,
  * 넘는 몫은 같은 상품을 할인 없는 줄로 따로 나눈다(포스에도 두 줄로 찍힘).
  */
-export function priceCart(rawLines: unknown, menu: MenuCategory[], promo: string | null = null, gift: GiftItem | null = null, now?: Date, secondOrder = false, choiceFreeUsed: Record<string, number> = {}, thirdGift = false): Result {
+export function priceCart(rawLines: unknown, menu: MenuCategory[], promo: string | null = null, gift: GiftItem | null = null, now?: Date, secondOrder = false, choiceFreeUsed: Record<string, number> = {}, thirdGift = false, dealSource: string | null = null): Result {
   if (!Array.isArray(rawLines) || rawLines.length === 0) return { ok: false, error: '담은 메뉴가 없어요' };
   if (rawLines.length > MAX_LINES) return { ok: false, error: '한 번에 담을 수 있는 메뉴가 너무 많아요' };
 
@@ -140,8 +141,12 @@ export function priceCart(rawLines: unknown, menu: MenuCategory[], promo: string
   // 3번째 주문 증정: 위 15,000원 증정이 이미 붙었으면 1개만 (겹치면 1개). 증정 상품이 메뉴판에 없으면 없음
   else if (thirdGift && gift) lines.push(giftLine(gift, THIRD_GIFT_LABEL));
 
+  // 떡국 예약 특가(서버가 출처 주문을 DB 로 확인한 뒤 dealSource 를 준다, tteokgukDeal.ts): 떡국용 만두 3팩 이상일 때만.
+  // 2번째 주문 할인과 겹치면 특가만 — 2번째 주문 할인은 쓰지 않은 채로 남는다
+  const deal = !!dealSource && tteokgukPacks(lines) >= TTEOKGUK_DEAL_MIN_PACKS;
   // 2번째 주문 할인(서버가 DB 로 자격 확인한 뒤 true) — 증정 판정 「뒤」에 붙인다: 증정 기준 15,000원은 이 할인 전 금액
-  if (secondOrder) applySecondOrder(lines);
+  if (secondOrder && !deal) applySecondOrder(lines);
+  if (deal) applyTteokgukDeal(lines, dealSource!);
 
   const listPrice = lines.reduce((s, l) => s + l.lineList, 0);
   const discountAmount = lines.reduce((s, l) => s + l.lineDiscount, 0);

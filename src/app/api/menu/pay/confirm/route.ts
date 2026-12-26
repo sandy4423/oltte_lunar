@@ -10,6 +10,7 @@ import { confirmTossPayment, notifyReserve, sendToPos } from '@/lib/jache/checko
 import { posSendTiming } from '@/lib/jache/reserve';
 import { notifyOrder } from '@/lib/alimtalk';
 import { secondOrderStillOpen } from '@/lib/jache/secondOrder.server';
+import { dealStillOpen } from '@/lib/jache/tteokgukDeal.server';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
@@ -56,6 +57,8 @@ export async function POST(req: NextRequest) {
 
   // 2번째 주문 할인이 든 주문: 승인 직전에 다시 확인 — 그 사이 같은 번호의 다른 주문이 먼저 결제돼 이미 썼으면 결제 전에 막는다(돈은 안 나감)
   if (!(await secondOrderStillOpen(order))) return res({ success: false, error: '2번째 주문 할인을 이미 썼어요. 다시 주문해 주세요' }, 409);
+  // 떡국 예약 특가도 같은 방식: 같은 링크로 다른 주문이 먼저 결제됐으면 결제 전에 막는다
+  if (!(await dealStillOpen(order))) return res({ success: false, error: '떡국 예약 특가를 이미 썼어요. 다시 주문해 주세요' }, 409);
 
   const c = await confirmTossPayment(keys, { paymentKey, orderId, amount });
   if (!c.ok) return res({ success: false, error: c.error }, 402);

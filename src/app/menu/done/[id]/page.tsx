@@ -8,6 +8,8 @@ import { paidCountForPhone, secondOrderForPhone } from '@/lib/jache/secondOrder.
 import { ThirdGiftLine } from '@/components/jache/ThirdGiftLine';
 import { thirdGiftWindowOpen } from '@/lib/jache/gift';
 import { RESERVE_EVENTS, parseReserve, reserveDays } from '@/lib/jache/reserve';
+import { TteokgukDealPopup } from '@/components/jache/TteokgukDealPopup';
+import { validDealSource } from '@/lib/jache/tteokgukDeal.server';
 
 export const dynamic = 'force-dynamic';
 
@@ -35,6 +37,11 @@ export default async function DonePage({ params, searchParams }: { params: { id:
   const tteokguk = RESERVE_EVENTS.tteokguk;
   const showTteokguk = reserveDays(tteokguk).length > 0 && parseReserve(o.pickup)?.event.key !== 'tteokguk';
   const shortNo = o.orderNumber.replace(/^테스트-/, '');
+  // 떡국 예약 특가 팝업 (사장님 12-26): 예약 받는 중 · 이 주문이 결제 끝남(포스 실패 제외) · 24시간 안 · 떡국 예약 아님 · 이 주문 링크로 아직 안 씀 — 서버가 판정 (tteokgukDeal.ts)
+  const dealPopup = showTteokguk && ['PAID', 'POS_SENDING', 'POS_OK'].includes(o.status) && (await validDealSource(o.id, o.test)) === o.id;
+  // 주문 전체 할인(2번째 주문 할인·떡국 예약 특가)은 이름을 붙여 한 줄씩
+  const orderDiscounts = new Map<string, number>();
+  for (const l of o.lines) if (l.orderDiscount) orderDiscounts.set(l.orderDiscount.title, (orderDiscounts.get(l.orderDiscount.title) ?? 0) + l.orderDiscount.amount);
 
   return (
     <main className="min-h-dvh bg-[#FBFAF7] pb-16 text-zinc-900" style={FONT}>
@@ -67,11 +74,17 @@ export default async function DonePage({ params, searchParams }: { params: { id:
                     <p className="mt-0.5 text-[13px] text-zinc-500">{l.choices.map((c) => (c.qty > 1 ? `${c.title} ${c.qty}` : c.title)).join(' · ')}</p>
                   )}
                 </div>
-                <span className="shrink-0 text-[15px] font-semibold tabular-nums">{won(l.lineTotal)}</span>
+                <span className="shrink-0 text-[15px] font-semibold tabular-nums">{won(l.lineTotal + (l.orderDiscount?.amount ?? 0))}</span>
               </li>
             ))}
           </ul>
           {o.requests.length > 0 && <p className="mt-3 border-t border-zinc-100 pt-3 text-[13px] text-zinc-600">{o.requests.join(' · ')}</p>}
+          {Array.from(orderDiscounts).map(([title, amt]) => (
+            <p key={title} className="mt-3 flex justify-between border-t border-zinc-100 pt-3 text-sm font-semibold text-brand-dark">
+              <span>{title}</span>
+              <span className="tabular-nums">-{won(amt)}</span>
+            </p>
+          ))}
           <div className="mt-3 flex items-baseline justify-between border-t border-zinc-100 pt-3">
             <span className="text-sm font-semibold text-zinc-600">{refunded ? '환불' : '결제'}</span>
             <span className={`text-lg font-extrabold tabular-nums ${cancelled ? 'text-zinc-500' : ''}`}>{won(o.totalAmount)}</span>
@@ -96,6 +109,7 @@ export default async function DonePage({ params, searchParams }: { params: { id:
           메뉴 보기
         </Link>
       </div>
+      {dealPopup && <TteokgukDealPopup orderId={o.id} />}
     </main>
   );
 }

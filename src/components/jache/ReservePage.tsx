@@ -13,6 +13,9 @@ import { RESERVE_EVENTS, getReserveMode, hourLabel, parseReserve, reserveCartKey
 import { useJacheCart } from '@/hooks/useJacheCart';
 import { ItemSheet, Stepper } from '@/components/jache/ItemSheet';
 import { ReserveAdBanner } from '@/components/jache/ReserveAdBanner';
+import { Price } from '@/components/jache/Price';
+import { TTEOKGUK_DEAL_AMOUNT, TTEOKGUK_DEAL_MIN_PACKS, saveDealSourceFromUrl, tteokgukDealAmount, tteokgukPacks } from '@/lib/jache/tteokgukDeal';
+import { useTteokgukDeal } from '@/hooks/useTteokgukDeal';
 
 const FONT = { fontFamily: '"Pretendard Variable", Pretendard, -apple-system, "Apple SD Gothic Neo", "Noto Sans KR", system-ui, sans-serif' };
 /** 「오늘 」「내일 」 — 날짜만 보고 헷갈리지 않게 */
@@ -35,6 +38,15 @@ export function ReservePage({ eventKey }: { eventKey: ReserveKey }) {
   const [hour, setHour] = useState<number | null>(null);
   const [ended, setEnded] = useState(false);
   const whenRef = useRef<HTMLElement>(null);
+  // 떡국 예약 특가: 주문 완료 팝업 링크(?a=출처 주문 id)를 이 탭에 기억 → 서버가 자격을 확인해 준 때만 보인다 (tteokgukDeal.ts)
+  const [dealKey, setDealKey] = useState(0);
+  useEffect(() => {
+    if (ev.key !== 'tteokguk') return;
+    saveDealSourceFromUrl();
+    setDealKey(1);
+  }, [ev.key]);
+  const dealSource = useTteokgukDeal(ev.key === 'tteokguk' && dealKey > 0, dealKey);
+  const dealAmt = dealSource ? tteokgukDealAmount(tteokgukPacks(cart.lines), cart.total) : 0;
 
   const load = useCallback(() => {
     setFailed(false);
@@ -104,6 +116,11 @@ export function ReservePage({ eventKey }: { eventKey: ReserveKey }) {
         </header>
         {/* 전골 예약 화면 맨 위에 떡국용 예약 광고 (사장님 12-26) */}
         {ev.key === 'jeongol' && <ReserveAdBanner className="mb-4" />}
+        {dealSource && !closed && (
+          <p className="mb-4 rounded-xl bg-orange-50 px-3 py-2.5 text-center text-[15px] font-bold text-brand-dark ring-1 ring-orange-200">
+            {TTEOKGUK_DEAL_MIN_PACKS}팩 이상 예약하면 {won(TTEOKGUK_DEAL_AMOUNT)} 할인
+          </p>
+        )}
 
         {failed && (
           <div className="py-20 text-center">
@@ -237,7 +254,7 @@ export function ReservePage({ eventKey }: { eventKey: ReserveKey }) {
               {missing ?? (
                 <>
                   <span>예약하기</span>
-                  <span className="tabular-nums">{won(cart.total)}</span>
+                  {dealAmt > 0 ? <Price pay={cart.total - dealAmt} list={cart.total} className="[&_s]:text-white/60" /> : <span className="tabular-nums">{won(cart.total)}</span>}
                 </>
               )}
             </button>
