@@ -13,6 +13,7 @@ import { RESERVE_EVENTS, getReserveMode, hourLabel, parseReserve, reserveCartKey
 import { useJacheCart } from '@/hooks/useJacheCart';
 import { ItemSheet, Stepper } from '@/components/jache/ItemSheet';
 import { ReserveAdBanner } from '@/components/jache/ReserveAdBanner';
+import { ReserveLive } from '@/components/jache/ReserveLive';
 import { Price } from '@/components/jache/Price';
 import { TTEOKGUK_DEAL_AMOUNT, TTEOKGUK_DEAL_MIN_PACKS, saveDealSourceFromUrl, tteokgukDealAmount, tteokgukPacks } from '@/lib/jache/tteokgukDeal';
 import { useTteokgukDeal } from '@/hooks/useTteokgukDeal';
@@ -114,6 +115,7 @@ export function ReservePage({ eventKey }: { eventKey: ReserveKey }) {
           <h1 className="mt-1 text-[28px] font-extrabold tracking-tight">{ev.title}</h1>
           {closed && <p className="mt-3 inline-block rounded-full bg-zinc-900 px-3 py-1 text-sm font-medium text-white">{closed}</p>}
         </header>
+        {ev.live && <ReserveLive eventKey={ev.key} />}
         {/* 전골 예약 화면 맨 위에 떡국용 예약 광고 (사장님 12-26) */}
         {ev.key === 'jeongol' && <ReserveAdBanner className="mb-4" />}
         {dealSource && !closed && (

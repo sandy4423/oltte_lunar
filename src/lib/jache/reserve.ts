@@ -46,6 +46,8 @@ export interface ReserveEvent {
   hours: number[];
   /** 예약 마감 시각(+09:00). 지나면 남은 날짜가 있어도 예약을 받지 않는다 */
   closesAt?: string;
+  /** 화면 위 「지금 N명 보는 중 · 오늘 N명 방문」 줄 (실제 기록만, /api/menu/reserve/live) */
+  live?: boolean;
 }
 
 export const RESERVE_EVENTS: Record<ReserveKey, ReserveEvent> = {
@@ -92,6 +94,7 @@ export const RESERVE_EVENTS: Record<ReserveKey, ReserveEvent> = {
     // 사장님 2026-12-24 「추천대로해」 — 12/30(수) 밤 마감. 12/31 당일 손님은 평소 포장 주문·매장 구매 (빚을 양을 전날 확정)
     closesAt: '2026-12-30T21:00:00+09:00',
     anytime: true,
+    live: true,
   },
 };
 /** 오늘 예약은 받는 시간 1시간 전까지 */
