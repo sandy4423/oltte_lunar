@@ -2,7 +2,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { verifyAdminAuth } from '@/lib/adminAuth.server';
 import { isOrderId } from '@/lib/jache/orderStore.server';
-import { listReservations, setReservationPicked } from '@/lib/jache/reservePickup.server';
+import { listReservations, NAVER_ID_RE, setReservationPicked } from '@/lib/jache/reservePickup.server';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
@@ -23,7 +23,7 @@ export async function POST(req: NextRequest) {
   const denied = await verifyAdminAuth(req);
   if (denied) return denied;
   const body = await req.json().catch(() => null);
-  if (!isOrderId(body?.id) || typeof body?.picked !== 'boolean') return NextResponse.json({ error: '잘못된 요청이에요' }, { status: 400 });
+  if (!(isOrderId(body?.id) || (typeof body?.id === 'string' && NAVER_ID_RE.test(body.id))) || typeof body?.picked !== 'boolean') return NextResponse.json({ error: '잘못된 요청이에요' }, { status: 400 });
   try {
     const r = await setReservationPicked(body.id, body.picked);
     return r.ok ? NextResponse.json(r, noStore) : NextResponse.json({ error: r.error }, { status: 409 });

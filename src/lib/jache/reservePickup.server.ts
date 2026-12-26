@@ -11,6 +11,9 @@ import { createServerSupabaseClient } from '@/lib/supabase';
 import { parseReserve, reserveItemOf, reserveLabel } from './reserve';
 
 const SOURCE = 'jache_pickup';
+const NAVER_SOURCE = 'naver_reserve';
+/** 네이버 예약 id — 수령 화면에서는 「NB<예약번호>」 */
+export const NAVER_ID_RE = /^NB[0-9A-Za-z_-]{1,40}$/;
 const LIVE = ['PAID', 'POS_SENDING', 'POS_OK', 'POS_FAILED'];
 const DAY_MS = 86400_000;
 /** 이 화면을 쓰기 시작한 날 — 그 전 예약은 수령 기록이 없어 「남은 건」으로 잘못 보이므로 뺀다 */
@@ -31,6 +34,41 @@ export interface ReservationRow {
   total: number;
   phoneTail: string;
   pickedAt: string | null;
+  source?: 'app' | 'naver';
+}
+
+/** 네이버 예약 한 줄(webhook_events.payload) → 수령 화면 줄. 모양이 이상하면 null (취소·빈 값 포함) */
+function naverRow(payload: any, from: string): ReservationRow | null {
+  const p = payload;
+  if (!p || typeof p !== 'object') return null;
+  if (p.status !== 'confirmed' && p.status !== 'completed') return null;
+  const bookingId = typeof p.bookingId === 'string' || typeof p.bookingId === 'number' ? String(p.bookingId) : '';
+  const date = typeof p.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(p.date) ? p.date : '';
+  const hour = Number(p.hour);
+  if (!bookingId || !NAVER_ID_RE.test(`NB${bookingId}`) || !date || date < from || !Number.isInteger(hour) || hour < 0 || hour > 23) return null;
+  const at = Date.parse(`${date}T${String(hour).padStart(2, '0')}:00:00+09:00`);
+  if (!Number.isFinite(at)) return null;
+  const [, mm, dd] = date.split('-').map(Number);
+  const wd = '일월화수목금토'[new Date(`${date}T12:00:00+09:00`).getUTCDay()];
+  const dayLabel = `${mm}/${dd}(${wd})`;
+  const items = (Array.isArray(p.items) ? p.items : [])
+    .filter((l: any) => l && typeof l === 'object')
+    .map((l: any) => ({ name: String(l.name ?? ''), qty: Number(l.qty) || 0, options: [] as string[] }));
+  return {
+    id: `NB${bookingId}`,
+    orderNumber: `네이버예약-${String(bookingId).slice(-4)}`, // 받는 날 포스 주문서 번호와 같게
+    kind: typeof p.kind === 'string' && p.kind ? p.kind : '떡국용',
+    date,
+    dayLabel,
+    when: reserveLabel({ date, label: dayLabel }, hour),
+    at,
+    items,
+    requests: typeof p.request === 'string' && p.request.trim() ? [p.request.trim()] : [],
+    total: Number(p.total) || 0,
+    phoneTail: typeof p.phoneTail === 'string' ? p.phoneTail.replace(/\D/g, '').slice(-4) : '',
+    pickedAt: null,
+    source: 'naver',
+  };
 }
 
 /** 어제 받을 예약부터 앞으로 받을 예약까지, 받는 시각 순 */
@@ -53,6 +91,7 @@ export async function listReservations(now = Date.now()): Promise<ReservationRow
     const r = parseReserve(o.pickup);
     if (!r || r.day.date < from) continue;
     rows.push({
+      source: 'app',
       id: o.id,
       orderNumber: o.order_number,
       kind: r.event.key === 'tteokguk' ? '떡국용' : '전골',
@@ -71,6 +110,20 @@ export async function listReservations(now = Date.now()): Promise<ReservationRow
       pickedAt: null,
     });
   }
+  try {
+    const { data: nv, error: e3 } = await sb.from('webhook_events').select('payload').eq('source', NAVER_SOURCE).order('created_at', { ascending: false }).limit(500);
+    if (e3) throw new Error(e3.message);
+    const seen = new Set<string>();
+    for (const x of (nv ?? []) as any[]) {
+      const row = naverRow(x?.payload, from);
+      if (row && !seen.has(row.id)) {
+        seen.add(row.id);
+        rows.push(row);
+      }
+    }
+  } catch (e) {
+    console.error('[reservations] 네이버 예약 조회 실패', e instanceof Error ? e.message : e);
+  }
   if (rows.length) {
     const { data: ev, error: e2 } = await sb.from('webhook_events').select('idempotency_key, payload').eq('source', SOURCE).in('idempotency_key', rows.map((x) => keyOf(x.id)));
     if (e2) throw new Error(`수령 기록 조회 실패: ${e2.message}`);
@@ -86,10 +139,21 @@ export async function listReservations(now = Date.now()): Promise<ReservationRow
 /** 수령 완료(picked) / 되돌리기. 살아 있는 예약만 */
 export async function setReservationPicked(id: string, picked: boolean): Promise<{ ok: true; pickedAt: string | null } | { ok: false; error: string }> {
   const sb: any = createServerSupabaseClient();
+  if (NAVER_ID_RE.test(id)) {
+    const { data: nv, error: e0 } = await sb.from('webhook_events').select('payload').eq('source', NAVER_SOURCE).eq('idempotency_key', `naver:reserve:${id.slice(2)}`).maybeSingle();
+    if (e0) throw new Error(`네이버 예약 조회 실패: ${e0.message}`);
+    const st = nv?.payload?.status;
+    if (!nv || (st !== 'confirmed' && st !== 'completed')) return { ok: false, error: '예약을 찾을 수 없어요' };
+    return writePicked(sb, id, picked);
+  }
   const { data: o, error } = await sb.from('jache_orders').select('id, status, pickup').eq('id', id).eq('is_test', false).maybeSingle();
   if (error) throw new Error(`예약 조회 실패: ${error.message}`);
   if (!o || !parseReserve(o.pickup)) return { ok: false, error: '예약을 찾을 수 없어요' };
   if (!LIVE.includes(o.status)) return { ok: false, error: '취소된 예약이에요' };
+  return writePicked(sb, id, picked);
+}
+
+async function writePicked(sb: any, id: string, picked: boolean): Promise<{ ok: true; pickedAt: string | null }> {
   const at = new Date().toISOString();
   const { error: e2 } = await sb
     .from('webhook_events')
