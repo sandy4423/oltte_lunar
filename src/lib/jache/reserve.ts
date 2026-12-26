@@ -46,6 +46,11 @@ export interface ReserveEvent {
   hours: number[];
   /** 예약 마감 시각(+09:00). 지나면 남은 날짜가 있어도 예약을 받지 않는다 */
   closesAt?: string;
+  /**
+   * 포스 주문서를 결제 때가 아니라 **받는 날 아침**(그날 09:20~)에 보낸다. 그 전에는 결제만 된 채(PAID) 둔다.
+   * 사장님 2026-12-26 「떡국용만두는 포스에 넣으면 햇갈리자나」 — 12/31 받을 예약이 12/26 포스 진행 목록에 오늘 주문처럼 떴다(호출·완료 버튼까지).
+   */
+  posOnPickupDay?: boolean;
   /** 화면 위 「지금 N명 보는 중 · 오늘 N명 방문」 줄 (실제 기록만, /api/menu/reserve/live) */
   live?: boolean;
 }
@@ -94,6 +99,7 @@ export const RESERVE_EVENTS: Record<ReserveKey, ReserveEvent> = {
     // 사장님 2026-12-24 「추천대로해」 — 12/30(수) 밤 마감. 12/31 당일 손님은 평소 포장 주문·매장 구매 (빚을 양을 전날 확정)
     closesAt: '2026-12-30T21:00:00+09:00',
     anytime: true,
+    posOnPickupDay: true,
     live: true,
   },
 };
@@ -137,9 +143,16 @@ export function reserveOpenNow(now: KstNow): boolean {
 }
 /** 이 예약을 지금 받는가 — anytime 예약은 언제나, 나머지는 영업 중에만 */
 export const reserveAcceptNow = (ev: ReserveEvent, now: KstNow): boolean => !!ev.anytime || reserveOpenNow(now);
-/** 예약 주문을 포스로 지금 보낼지('now'), 가게가 열릴 때까지 둘지('wait'). anytime 예약만 기다린다 */
+/** 이 예약의 포스 주문서를 보낼 수 있는 가장 이른 시각(ms). 받는 날 아침에 보내는 예약은 그날 문 열고(09:20~), 나머지는 지금 */
+export function reservePosAt(pickup: unknown, now = Date.now()): number {
+  const r = parseReserve(pickup);
+  if (!r) return now;
+  if (r.event.posOnPickupDay) return posSendAt(Math.max(now, Date.parse(`${r.day.date}T00:00:00+09:00`)));
+  return r.event.anytime ? posSendAt(now) : now;
+}
+/** 예약 주문을 포스로 지금 보낼지('now'), 기다릴지('wait') — 밤·쉬는 날에 받은 예약은 가게가 열릴 때까지, 받는 날 아침에 보내는 예약은 그날까지 */
 export function posSendTiming(pickup: unknown, now = Date.now()): 'now' | 'wait' {
-  return parseReserve(pickup)?.event.anytime && posSendAt(now) > now ? 'wait' : 'now';
+  return reservePosAt(pickup, now) > now ? 'wait' : 'now';
 }
 
 export const hourLabel = (h: number) => (h < 12 ? `오전 ${h}시` : h === 12 ? '낮 12시' : h < 18 ? `오후 ${h - 12}시` : h < 21 ? `저녁 ${h - 12}시` : `밤 ${h - 12}시`);

@@ -7,7 +7,7 @@ import { buildPosOrderBody, createPosOrderWithRetry, fetchCatalogFresh } from '@
 import { posDryRun, type TossKeys } from './config.server';
 import { orderStore, type JacheOrder } from './orderStore.server';
 import { resolvePosFailure } from './refund.server';
-import { parseReserve, posSendAt, posSendTiming, reserveItemOf, reserveLabel } from './reserve';
+import { parseReserve, posSendTiming, reservePosAt, reserveItemOf, reserveLabel } from './reserve';
 import { reserveLeft } from './reserve.server';
 
 const TOSS_API = 'https://api.tosspayments.com/v1';
@@ -91,7 +91,7 @@ export async function notifyReserve(o: JacheOrder, phase: 'sent' | 'waiting' | '
     const pay = `${o.totalAmount.toLocaleString('ko-KR')}원 · 주문 ${o.orderNumber}`;
     const lines =
       phase === 'waiting'
-        ? [`📌 ${t}${ev.title} 들어옴 (결제 완료) — ${when}`, menu, pay, `포스 주문서는 가게 문 열면 나갑니다 (${kstStamp(posSendAt(Date.parse(o.paidAt ?? '') || Date.now()))})`, ...leftParts]
+        ? [`📌 ${t}${ev.title} 들어옴 (결제 완료) — ${when}`, menu, pay, `포스 주문서는 ${ev.posOnPickupDay ? '받는 날 아침에' : '가게 문 열면'} 나갑니다 (${kstStamp(reservePosAt(o.pickup, Date.parse(o.paidAt ?? '') || Date.now()))})`, ...leftParts]
         : phase === 'sentLater'
           ? [`🧾 ${t}미리 받아 둔 ${ev.title} — 포스 주문서 나감 · ${when}`, menu, pay]
           : [`📌 ${t}${ev.title} 들어옴 — ${when}`, menu, `${pay} · 포스 주문서 나감`, ...leftParts];

@@ -17,12 +17,12 @@ import { orderStore } from './orderStore.server';
 import { sendToPos } from './checkout.server';
 import { isOnHold, resolvePosFailure, slackSafe } from './refund.server';
 import { notifyOrder } from '@/lib/alimtalk';
-import { parseReserve, posSendAt } from './reserve';
+import { parseReserve, posSendTiming } from './reserve';
 
 export const STUCK_MIN = 3;
 export const RESEND_WINDOW_MIN = 30;
 export const MAX_AGE_H = 12;
-export const RESERVE_MAX_AGE_H = 7 * 24;
+export const RESERVE_MAX_AGE_H = 14 * 24; // 받는 날 아침에 보내는 예약(떡국용)은 결제 뒤 여러 날 기다린다
 
 const isAnytimeReserve = (o: { pickup: string }) => !!parseReserve(o.pickup)?.event.anytime;
 
@@ -74,16 +74,15 @@ export async function recoverJacheOrders(now = Date.now()) {
   let waiting = 0;
   try {
     const reserves = (await store.listReserveForRecovery(new Date(now - RESERVE_MAX_AGE_H * 3600_000).toISOString())).filter(isAnytimeReserve);
-    const openNow = posSendAt(now) <= now;
     for (const o of reserves) {
       if ((now - Date.parse(o.updatedAt)) / 60_000 < STUCK_MIN) continue; // 방금 결제됐거나 다른 실행이 처리 중
       if (o.status === 'POS_FAILED') {
         if (!isOnHold(o)) log.push(`${o.id} reserve-failed→${await resolvePosFailure(o.id)}`);
         continue;
       }
-      if (!openNow) {
+      if (posSendTiming(o.pickup, now) === 'wait') {
         waiting++;
-        continue; // 가게가 열릴 때까지 PAID 그대로
+        continue; // 가게가 열릴 때까지 · 받는 날 아침까지 PAID 그대로
       }
       if (Date.now() - started > 25_000) break; // 남은 건 5분 뒤 다음 실행 (한 건이 최대 약 50초)
       // 죽은 실행이 잡아 둔 POS_SENDING 은 PAID 로 풀어 다시 보낸다 (같은 주문키는 포스가 두 번 받지 않는다)
