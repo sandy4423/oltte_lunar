@@ -39,8 +39,10 @@ function kstMidnightIso(ms: number): string {
 const distinct = (r: Rows) => new Set((r.data ?? []).map((x) => x.visitor).filter(Boolean)).size;
 
 export async function GET(req: NextRequest) {
-  const key = req.nextUrl.searchParams.get('e') as ReserveKey | null;
-  const ev = key ? RESERVE_EVENTS[key] : undefined;
+  const key = req.nextUrl.searchParams.get('e') as ReserveKey | 'menu' | null;
+  // e=menu → 주문 화면(/menu) 자체의 방문자 (사장님 2026-12-26 「이 위치에 현재 몇명 방문자수 몇명 왜없어」 — 주문 화면 제목 오른쪽)
+  const ev: { key: string; path: string; live?: boolean } | undefined =
+    key === 'menu' ? { key: 'menu', path: '/menu', live: true } : key ? RESERVE_EVENTS[key] : undefined;
   if (!ev || !ev.live) return json(0, 0);
 
   const t = Date.now();
