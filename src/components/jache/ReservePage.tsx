@@ -12,6 +12,7 @@ import { choiceSummary, kstNow, lineKey, lineTotal, won } from '@/lib/jache/cart
 import { RESERVE_EVENTS, getReserveMode, hourLabel, parseReserve, reserveCartKey, reserveCode, reserveDays, reserveHours, reserveItemOf, reserveLabel, reserveAcceptNow, setReserveMode, type ReserveDay, type ReserveKey, type ReserveLeft } from '@/lib/jache/reserve';
 import { useJacheCart } from '@/hooks/useJacheCart';
 import { ItemSheet, Stepper } from '@/components/jache/ItemSheet';
+import { ReserveAdBanner } from '@/components/jache/ReserveAdBanner';
 
 const FONT = { fontFamily: '"Pretendard Variable", Pretendard, -apple-system, "Apple SD Gothic Neo", "Noto Sans KR", system-ui, sans-serif' };
 /** 「오늘 」「내일 」 — 날짜만 보고 헷갈리지 않게 */
@@ -101,6 +102,8 @@ export function ReservePage({ eventKey }: { eventKey: ReserveKey }) {
           <h1 className="mt-1 text-[28px] font-extrabold tracking-tight">{ev.title}</h1>
           {closed && <p className="mt-3 inline-block rounded-full bg-zinc-900 px-3 py-1 text-sm font-medium text-white">{closed}</p>}
         </header>
+        {/* 전골 예약 화면 맨 위에 떡국용 예약 광고 (사장님 12-26) */}
+        {ev.key === 'jeongol' && <ReserveAdBanner className="mb-4" />}
 
         {failed && (
           <div className="py-20 text-center">
