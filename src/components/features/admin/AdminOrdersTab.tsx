@@ -12,6 +12,7 @@ import { formatKST } from '@/lib/utils';
 import { OrderFiltersAndActions } from './OrderFiltersAndActions';
 import { OrderMobileCards } from './OrderMobileCards';
 import { OrderDesktopTable } from './OrderDesktopTable';
+import { AdminReservations } from './AdminReservations';
 import type { OrderFull } from '@/types/database';
 
 interface AdminOrdersTabProps {
@@ -146,6 +147,7 @@ export function AdminOrdersTab(props: AdminOrdersTabProps) {
 
   return (
     <>
+      <AdminReservations />
       {/* 예약 주문 대시보드 — 접기/펴기 (기본 접힘, 상태는 localStorage 에 저장) */}
       <div className="mb-6">
         <Button
