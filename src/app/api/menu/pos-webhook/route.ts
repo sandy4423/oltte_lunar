@@ -28,14 +28,14 @@ const ok = () => NextResponse.json({ ok: true });
 
 /** 맥미니 재고 연동이 듣는 신호(store-automation tosspos/delivery-stock/realtime.mjs). 실패해도 웹훅 처리는 그대로 */
 const STOCK_SIGNAL = new Set(['order.order.created.v1', 'order.order.cancelled.v1']);
-async function signalMacMini(type: string, source: string) {
+async function signalMacMini(type: string, source: string, ids: { orderKey?: string; orderId?: string } = {}) {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL, key = process.env.SUPABASE_SERVICE_ROLE_KEY;
   if (!url || !key) return;
   try {
     const r = await fetch(url.replace(/\/+$/, '') + '/realtime/v1/api/broadcast', {
       method: 'POST',
       headers: { apikey: key, authorization: `Bearer ${key}`, 'content-type': 'application/json' },
-      body: JSON.stringify({ messages: [{ topic: 'pos-orders', event: 'order', payload: { type, source }, private: true }] }),
+      body: JSON.stringify({ messages: [{ topic: 'pos-orders', event: 'order', payload: { type, source, ...ids }, private: true }] }),
       signal: AbortSignal.timeout(3000),
     });
     if (!r.ok) console.error('[pos-webhook] 맥미니 신호 실패', r.status);
@@ -72,6 +72,16 @@ export async function POST(req: NextRequest) {
   const type = String(ev?.type);
   // 상품 알림(catalog.*): 직원이 포스에서 품절·판매를 바꾸면 맥미니 품절 감시가 바로 돈다(개발자센터 웹훅에 카탈로그 추가 12/2)
   if (STOCK_SIGNAL.has(type) || type.startsWith('catalog.')) await signalMacMini(type, String(ev?.data?.source ?? ev?.data?.order?.source ?? ''));
+  // 네이버 포장주문(주문키 NV…)의 「호출」: 맥미니 네이버 다리가 받아 네이버 「포장완료」(손님 픽업 알림)를 보낸다.
+  // 우리 포스는 결제된 주문을 넣자마자 「완료」로 바꿔서 완료 알림으로는 「준비 끝」을 알 수 없다(2026-12-26 실측 27/27).
+  // 주문 번호만 보낸다(손님 정보 없음). 주문키가 안 실려 오면 포스 주문번호로 다리가 찾는다. 자체앱 주문(JC…)은 안 보낸다.
+  if (type === 'order.call.created.v1') {
+    const callKey = String(ev?.data?.orderKey ?? ev?.data?.order?.orderKey ?? '');
+    const callId = String(ev?.data?.orderId ?? ev?.data?.order?.id ?? '');
+    if (/^NV\d+$/.test(callKey) || (!callKey && callId)) {
+      await signalMacMini(type, String(ev?.data?.source ?? ev?.data?.order?.source ?? ''), { orderKey: callKey, orderId: callId });
+    }
+  }
   const KEY: Record<string, AlimtalkKey> = { 'order.call.created.v1': 'ready', 'order.order.completed.v1': 'picked_up' };
   const key = KEY[type];
   if (!key && type !== CANCEL_EVENT) return ok();
