@@ -77,3 +77,6 @@
     display: none !important;
   }
 }
+
+/* 자체앱 방문자 표시의 깜빡이는 점 (ReserveLive.tsx) — 장부앱 과일 화면 .live-dot 과 같은 움직임 */
+@keyframes live-ping { 75%, 100% { transform: scale(2); opacity: 0; } }

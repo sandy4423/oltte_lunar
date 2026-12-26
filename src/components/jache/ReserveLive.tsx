@@ -9,7 +9,7 @@ const POLL_MS = 20_000;
 function LiveDot() {
   return (
     <span className="relative inline-block h-2 w-2 shrink-0 rounded-full bg-brand-dark" aria-hidden="true">
-      <span className="absolute -inset-1 rounded-full bg-brand-dark opacity-35 [animation:ping_1.6s_cubic-bezier(0,0,0.2,1)_infinite] motion-reduce:[animation:none]" />
+      <span className="absolute -inset-1 rounded-full bg-brand-dark opacity-35 [animation:live-ping_1.6s_cubic-bezier(0,0,0.2,1)_infinite] motion-reduce:[animation:none]" />
     </span>
   );
 }
