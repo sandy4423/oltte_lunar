@@ -76,6 +76,7 @@ export const RESERVE_EVENTS: Record<ReserveKey, ReserveEvent> = {
       { date: '2026-12-27', label: '12/27(일)', limit: 30 },
     ],
     hours: [15, 16, 17, 18, 19, 20, 21], // 사장님 12-24 「오후 3시부터 저녁 9시까지」
+    closesAt: '2026-12-27T18:10:00+09:00', // 사장님 12-27 「전골 품절 … 모든 메뉴들 지금 현 시간부로 품절」 — 다시 열려면 이 줄을 지우고 days 에 날짜를 더한다
   },
   tteokguk: {
     key: 'tteokguk',
