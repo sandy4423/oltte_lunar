@@ -128,9 +128,15 @@ export function posSendAt(now = Date.now()): number {
   return now;
 }
 
-/** 이 날짜에 지금 고를 수 있는 시간. anytime 예약은 주문서가 나가는 때(posSendAt)부터 1시간 뒤 */
+/**
+ * 이 날짜에 지금 고를 수 있는 시간.
+ *  - 내일 이후 날짜: 문 여는 9시부터 전부 (사장님 2026-12-29 단골 톡방 「9시부터 가능합니다!」 —
+ *    밤·쉬는 날에는 주문서가 나가는 09:20 에서 1시간을 더해 다음 날이 11시부터만 보였다)
+ *  - 받는 날 당일: 지금(문 열기 전이면 9시)부터 1시간 뒤
+ */
 export function reserveHours(ev: ReserveEvent, date: string, now = Date.now()): number[] {
-  const from = ev.anytime ? posSendAt(now) : now;
+  if (ev.anytime && date > kstDateOf(now)) return ev.hours;
+  const from = ev.anytime ? Math.max(now, Date.parse(`${date}T00:00:00+09:00`) + OPEN_MIN * 60_000) : now;
   return ev.hours.filter((h) => at(date, h) - from >= RESERVE_LEAD_MIN * 60_000);
 }
 /** 아직 받을 수 있는 날짜 */
