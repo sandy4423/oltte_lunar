@@ -6,7 +6,7 @@
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { Plus, Trash2 } from 'lucide-react';
+import { Plus, Soup, Trash2 } from 'lucide-react';
 import type { CartLine, MenuItem } from '@/lib/jache/types';
 import { choiceSummary, kstNow, lineKey, lineTotal, won } from '@/lib/jache/cart';
 import { RESERVE_EVENTS, getReserveMode, hourLabel, parseReserve, reserveCartKey, reserveCode, reserveDays, reserveHours, reserveItemOf, reserveLabel, reserveAcceptNow, setReserveMode, type ReserveDay, type ReserveKey, type ReserveLeft } from '@/lib/jache/reserve';
@@ -194,8 +194,13 @@ export function ReservePage({ eventKey }: { eventKey: ReserveKey }) {
                     aria-label={`${short(it)} 담기`}
                     className="flex h-full w-full flex-col overflow-hidden rounded-2xl border border-zinc-200/80 bg-white text-left transition active:scale-[0.98] disabled:opacity-50"
                   >
+                    {/* 사진 없는 상품(양지육수)은 빈 회색 칸 대신 국그릇 그림 — 사장님 12-29 「육수는 왜 없어」 */}
                     {/* eslint-disable-next-line @next/next/no-img-element */}
-                    {it.imageUrl ? <img src={it.imageUrl} alt="" className="aspect-[4/3] w-full bg-zinc-100 object-cover" /> : <span className="aspect-[4/3] w-full bg-zinc-100" />}
+                    {it.imageUrl ? <img src={it.imageUrl} alt="" className="aspect-[4/3] w-full bg-zinc-100 object-cover" /> : (
+                      <span className="flex aspect-[4/3] w-full items-center justify-center bg-orange-50 text-brand-dark">
+                        <Soup className="h-14 w-14" strokeWidth={1.5} />
+                      </span>
+                    )}
                     <span className="flex flex-1 items-end justify-between gap-1 p-3">
                       <span>
                         <span className="block text-[15px] font-bold leading-snug">{short(it)}</span>
