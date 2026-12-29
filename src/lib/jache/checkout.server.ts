@@ -7,7 +7,7 @@ import { buildPosOrderBody, createPosOrderWithRetry, fetchCatalogFresh } from '@
 import { posDryRun, type TossKeys } from './config.server';
 import { orderStore, type JacheOrder, posKeyOf, posResendMark } from './orderStore.server';
 import { resolvePosFailure } from './refund.server';
-import { parseReserve, posSendTiming, reservePosAt, reserveItemOf, reserveLabel } from './reserve';
+import { parseReserve, posMorningRetry, posSendTiming, reservePosAt, reserveItemOf, reserveLabel } from './reserve';
 import { reserveLeft } from './reserve.server';
 
 const TOSS_API = 'https://api.tosspayments.com/v1';
@@ -105,7 +105,7 @@ export async function notifyReserve(o: JacheOrder, phase: 'sent' | 'waiting' | '
  * PAID 주문을 포스로 보낸다. PAID → POS_SENDING 으로 먼저 잡아 두 번 보내지 않는다.
  * 실패하면 POS_FAILED + 슬랙 → resolvePosFailure(포스 조회 → 있으면 POS_OK, 없으면 자동 환불 + 취소 알림톡).
  * 이 함수가 도중에 죽어 PAID·POS_SENDING·POS_FAILED 로 남아도 /api/cron/jache-recover 가 5분마다 이어서 처리한다.
- * 밤·쉬는 날에 받은 예약(posSendTiming = 'wait')은 보내지 않고 PAID 로 둔다 — 가게가 열리면(09:20~) 되살피기 크론이 이 함수를 다시 불러 보낸다.
+ * 밤·쉬는 날에 받은 예약(posSendTiming = 'wait')은 보내지 않고 PAID 로 둔다 — 아침이 되면(08:40~) 되살피기 크론이 이 함수를 다시 불러 보낸다.
  * now 는 시험용(시각을 바꿔 계산).
  */
 export async function sendToPos(orderId: string, now = Date.now()): Promise<JacheOrder | null> {
@@ -156,6 +156,11 @@ export async function sendToPos(orderId: string, now = Date.now()): Promise<Jach
   // 재시도 끝에 4xx 가 오면 첫 시도가 실제로는 들어갔을 수도 있다 (중복 orderKey 거부) → 포스 확인 문구를 남긴다
   const maybeDup = r.attempts > 1 && !r.retryable;
   const err = `${r.error}${maybeDup ? ' (앞선 시도가 들어갔을 수 있음 — 포스 현황 확인)' : ''}`;
+  // 아침 08:40~09:20: 포스가 아직 안 켜졌을 수 있다 → 환불로 넘기지 않고 PAID 로 되돌려 5분 뒤 되살피기 크론이 같은 주문키로 다시 보낸다
+  if (posMorningRetry(claimed.pickup, now)) {
+    console.error('[jache] 아침 예약 주문서 전송 실패 — 다시 보냄', claimed.orderNumber, err);
+    return (await store.update(orderId, { status: 'PAID', posAttempts: attempts, posError: `${posResendMark(claimed)}${err}`.slice(0, 1000) }, ['POS_SENDING'])) ?? store.get(orderId);
+  }
   const failed = await store.update(orderId, { status: 'POS_FAILED', posAttempts: attempts, posError: `${posResendMark(claimed)}${err}`.slice(0, 1000) }, ['POS_SENDING']); // 재전송키 표시는 남긴다
   // 먼저 실패를 알리고(이 함수가 시간 한도로 죽어도 남게), 이어서 자동 마무리: 포스 조회 → 있으면 접수로 바로잡고, 없으면 자동 환불 + 취소 알림톡 (사장님 11-26 D2)
   await slackSafe(

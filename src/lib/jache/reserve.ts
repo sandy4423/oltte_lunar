@@ -7,7 +7,7 @@
  *  - 한도: 날짜별(day.limit, 그날 받을 개수) 또는 상품별(item.limit, 기간 전체). 결제된 예약만 센다(reserve.server.ts)
  *  - 예약은 영업 중(09~21시)에만 받는다 — 포스가 켜져 있어야 주문서가 나온다
  *    단 anytime 예약(떡국용, 사장님 12-24 밤 「떡국용 만두·육수 예약 페이지 열어」)은 밤·쉬는 날에도 받는다:
- *    결제까지만 하고(PAID) 포스 주문서는 가게가 열리면(posSendAt, 09:20~) 되살피기 크론이 보낸다
+ *    결제까지만 하고(PAID) 포스 주문서는 가게가 열리면(posSendAt, 08:40~) 되살피기 크론이 보낸다
  * 날짜·시간·한도를 바꾸려면 아래 RESERVE_EVENTS 만 고친다. 닫으려면 days 를 비운다.
  * 클라이언트에서도 import 하므로 서버 전용 코드를 넣지 않는다.
  */
@@ -47,7 +47,7 @@ export interface ReserveEvent {
   /** 예약 마감 시각(+09:00). 지나면 남은 날짜가 있어도 예약을 받지 않는다 */
   closesAt?: string;
   /**
-   * 포스 주문서를 결제 때가 아니라 **받는 날 아침**(그날 09:20~)에 보낸다. 그 전에는 결제만 된 채(PAID) 둔다.
+   * 포스 주문서를 결제 때가 아니라 **받는 날 아침**(그날 08:40~)에 보낸다. 그 전에는 결제만 된 채(PAID) 둔다.
    * 사장님 2026-12-26 「떡국용만두는 포스에 넣으면 햇갈리자나」 — 12/31 받을 예약이 12/26 포스 진행 목록에 오늘 주문처럼 떴다(호출·완료 버튼까지).
    */
   posOnPickupDay?: boolean;
@@ -111,11 +111,13 @@ export const reserveItemOf = (ev: ReserveEvent, it: { id: string; title: string 
 
 const at = (date: string, hour: number) => Date.parse(`${date}T${String(hour).padStart(2, '0')}:00:00+09:00`);
 
-/** 문 열고 포스가 켜진 뒤 — 밤사이 받은 예약 주문서를 이때부터 보낸다 */
-export const POS_READY_MIN = OPEN_MIN + 20;
+/** 받아 둔 예약 주문서를 보내기 시작하는 시각 — 08:40 (사장님 2026-12-29 「주문서는 8:40에 뽑도록 항상」, 전에는 09:20) */
+export const POS_READY_MIN = 8 * 60 + 40;
+/** 아침에 포스가 아직 안 켜져 못 들어가면 이 시각(09:20)까지는 실패·환불로 넘기지 않고 5분마다 다시 보낸다 */
+export const POS_RETRY_UNTIL_MIN = OPEN_MIN + 20;
 const KST_MS = 9 * 3600_000;
 const DAY_MS = 86400_000;
-/** 포스 주문서를 보낼 수 있는 가장 이른 시각(ms). 지금 영업 중(쉬는 날 아님 · 09:20~21:00)이면 지금, 아니면 다음 영업일 09:20 */
+/** 포스 주문서를 보낼 수 있는 가장 이른 시각(ms). 지금 영업 중(쉬는 날 아님 · 08:40~21:00)이면 지금, 아니면 다음 영업일 08:40 */
 export function posSendAt(now = Date.now()): number {
   const today0 = Math.floor((now + KST_MS) / DAY_MS) * DAY_MS - KST_MS; // 오늘 00:00 (KST)
   for (let i = 0; i < 8; i++) {
@@ -131,7 +133,7 @@ export function posSendAt(now = Date.now()): number {
 /**
  * 이 날짜에 지금 고를 수 있는 시간.
  *  - 내일 이후 날짜: 문 여는 9시부터 전부 (사장님 2026-12-29 단골 톡방 「9시부터 가능합니다!」 —
- *    밤·쉬는 날에는 주문서가 나가는 09:20 에서 1시간을 더해 다음 날이 11시부터만 보였다)
+ *    밤·쉬는 날에는 주문서가 나가는 주문서 시각에서 1시간을 더해 다음 날이 11시부터만 보였다)
  *  - 받는 날 당일: 지금(문 열기 전이면 9시)부터 1시간 뒤
  */
 export function reserveHours(ev: ReserveEvent, date: string, now = Date.now()): number[] {
@@ -150,7 +152,7 @@ export function reserveOpenNow(now: KstNow): boolean {
 }
 /** 이 예약을 지금 받는가 — anytime 예약은 언제나, 나머지는 영업 중에만 */
 export const reserveAcceptNow = (ev: ReserveEvent, now: KstNow): boolean => !!ev.anytime || reserveOpenNow(now);
-/** 이 예약의 포스 주문서를 보낼 수 있는 가장 이른 시각(ms). 받는 날 아침에 보내는 예약은 그날 문 열고(09:20~), 나머지는 지금 */
+/** 이 예약의 포스 주문서를 보낼 수 있는 가장 이른 시각(ms). 받는 날 아침에 보내는 예약은 그날 08:40~, 나머지는 지금 */
 export function reservePosAt(pickup: unknown, now = Date.now()): number {
   const r = parseReserve(pickup);
   if (!r) return now;
@@ -160,6 +162,12 @@ export function reservePosAt(pickup: unknown, now = Date.now()): number {
 /** 예약 주문을 포스로 지금 보낼지('now'), 기다릴지('wait') — 밤·쉬는 날에 받은 예약은 가게가 열릴 때까지, 받는 날 아침에 보내는 예약은 그날까지 */
 export function posSendTiming(pickup: unknown, now = Date.now()): 'now' | 'wait' {
   return reservePosAt(pickup, now) > now ? 'wait' : 'now';
+}
+
+/** 아침 첫 전송 구간(08:40~09:20)인 예약인가 — 이때 실패는 포스가 아직 안 켜진 것일 수 있다 */
+export function posMorningRetry(pickup: unknown, now = Date.now()): boolean {
+  const min = Math.floor(((now + KST_MS) % DAY_MS) / 60_000);
+  return !!parseReserve(pickup)?.event.anytime && min >= POS_READY_MIN && min < POS_RETRY_UNTIL_MIN;
 }
 
 export const hourLabel = (h: number) => (h < 12 ? `오전 ${h}시` : h === 12 ? '낮 12시' : h < 18 ? `오후 ${h - 12}시` : h < 21 ? `저녁 ${h - 12}시` : `밤 ${h - 12}시`);
