@@ -3,12 +3,12 @@
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { RESERVE_EVENTS, reserveDays } from '@/lib/jache/reserve';
-import { TTEOKGUK_DEAL_AMOUNT, TTEOKGUK_DEAL_MIN_PACKS, markPopupSeen, popupSeen } from '@/lib/jache/tteokgukDeal';
+import { TTEOKGUK_DEAL_MIN_TOTAL, TTEOKGUK_DEAL_PERCENT, markPopupSeen, popupSeen } from '@/lib/jache/tteokgukDeal';
 import { won } from '@/lib/jache/cart';
 
 /**
- * 주문 완료 화면 팝업 — 떡국 예약 특가 (사장님 2026-12-26, 규칙 tteokgukDeal.ts).
- * 보일지는 완료 화면(서버)이 정한다(결제 끝남 · 24시간 안 · 떡국 예약 아님 · 아직 안 씀 · 예약 받는 중). 여기선 주문마다 한 번만(닫거나 누르면 기억).
+ * 주문 완료 화면 팝업 — 떡국용 예약 (사장님 2026-12-26, 12-29 부터 「3만원 이상 10%」, 규칙 tteokgukDeal.ts).
+ * 보일지는 완료 화면(서버)이 정한다(결제 끝남 · 떡국 예약 아님 · 예약 받는 중). 여기선 주문마다 한 번만(닫거나 누르면 기억).
  * 사진: 9알 포장 사진(ReserveAdBanner 와 같은 것). 포스에 등록된 떡국용 사진은 개편 전 8알이라 쓰지 않는다.
  */
 export function TteokgukDealPopup({ orderId }: { orderId: string }) {
@@ -34,13 +34,13 @@ export function TteokgukDealPopup({ orderId }: { orderId: string }) {
           <div className="min-w-0">
             <p className="text-[20px] font-extrabold leading-tight tracking-tight text-zinc-900">{ev.title}</p>
             <p className="mt-1.5 text-[15px] font-bold text-brand-dark">
-              지금 예약하면 {won(TTEOKGUK_DEAL_AMOUNT)} 할인 · {TTEOKGUK_DEAL_MIN_PACKS}팩 이상
+              {won(TTEOKGUK_DEAL_MIN_TOTAL)} 이상 {TTEOKGUK_DEAL_PERCENT}% 할인
             </p>
             <p className="mt-1 text-[13px] text-zinc-500">{days} 수령</p>
           </div>
         </div>
         <Link
-          href={`${ev.path}?a=${encodeURIComponent(orderId)}`}
+          href={ev.path}
           onClick={() => markPopupSeen(orderId)}
           className="mt-5 flex h-14 w-full items-center justify-center rounded-2xl bg-brand-dark text-base font-bold text-white transition active:scale-[0.99]"
         >

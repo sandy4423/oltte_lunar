@@ -19,7 +19,7 @@ import { REQUESTS, cleanOrderMessage, ORDER_MESSAGE_PREFIX, hhmm, kstNow, pickup
 import { isTestMode, paymentsEnabled, tossKeys } from '@/lib/jache/config.server';
 import { secondOrderForPhone, thirdGiftForPhone } from '@/lib/jache/secondOrder.server';
 import { orderStore, orderToken } from '@/lib/jache/orderStore.server';
-import { validDealSource } from '@/lib/jache/tteokgukDeal.server';
+import { validDealPrior } from '@/lib/jache/tteokgukDeal.server';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
@@ -89,9 +89,9 @@ export async function POST(req: NextRequest) {
   const third = await thirdGiftForPhone(phone, isTestMode());
   // 한정 행사(전골 칼국수 20그릇 등): 오늘 이미 나간 개수. 조회 실패면 한정 수량을 다 쓴 것으로 본다
   const used = (await choiceFreeUsedToday()) ?? Object.fromEntries(CHOICE_FREE_RULES.map((r) => [r.id, r.limitUnits ?? 0]));
-  // 떡국 예약 특가: 주문 완료 팝업 링크(?a=출처 주문 id)로 들어온 떡국 예약만. 출처는 서버가 DB 로 다시 판정 (안 되면 특가 없이 그대로)
-  const dealSource = reserve?.event.key === 'tteokguk' && body?.after ? await validDealSource(body.after, isTestMode()) : null;
-  const priced = priceCart(body?.lines, catalog.menu, promo, catalog.gift, undefined, second, used, third, dealSource);
+  // 떡국 10% 할인: 먼저 예약한 손님의 추가 구매(?a=먼저 한 예약 id)는 두 금액을 합쳐 본다. 서버가 DB 로 다시 판정 (안 되면 이번 주문만으로)
+  const dealPrior = reserve?.event.key === 'tteokguk' && body?.after ? await validDealPrior(body.after, isTestMode()) : null;
+  const priced = priceCart(body?.lines, catalog.menu, promo, catalog.gift, undefined, second, used, third, dealPrior);
   if (!priced.ok) return bad(priced.error, 409);
   if (reserve) {
     const left = await reserveLeft(reserve.event);

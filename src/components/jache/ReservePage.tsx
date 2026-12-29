@@ -15,7 +15,7 @@ import { ItemSheet, Stepper } from '@/components/jache/ItemSheet';
 import { ReserveAdBanner } from '@/components/jache/ReserveAdBanner';
 import { ReserveLive } from '@/components/jache/ReserveLive';
 import { Price } from '@/components/jache/Price';
-import { TTEOKGUK_DEAL_AMOUNT, TTEOKGUK_DEAL_MIN_PACKS, saveDealSourceFromUrl, tteokgukDealAmount, tteokgukPacks } from '@/lib/jache/tteokgukDeal';
+import { TTEOKGUK_DEAL_MIN_TOTAL, TTEOKGUK_DEAL_PERCENT, TTEOKGUK_SETS, dealBase, dealShort, dealWindowOpen, saveDealSourceFromUrl, tteokgukDealAmount } from '@/lib/jache/tteokgukDeal';
 import { useTteokgukDeal } from '@/hooks/useTteokgukDeal';
 
 const FONT = { fontFamily: '"Pretendard Variable", Pretendard, -apple-system, "Apple SD Gothic Neo", "Noto Sans KR", system-ui, sans-serif' };
@@ -39,15 +39,18 @@ export function ReservePage({ eventKey }: { eventKey: ReserveKey }) {
   const [hour, setHour] = useState<number | null>(null);
   const [ended, setEnded] = useState(false);
   const whenRef = useRef<HTMLElement>(null);
-  // 떡국 예약 특가: 주문 완료 팝업 링크(?a=출처 주문 id)를 이 탭에 기억 → 서버가 자격을 확인해 준 때만 보인다 (tteokgukDeal.ts)
+  // 떡국 10% 할인: 문자 링크(?a=먼저 한 예약 id)를 이 탭에 기억 → 서버가 확인해 준 금액을 합쳐 본다 (tteokgukDeal.ts)
   const [dealKey, setDealKey] = useState(0);
   useEffect(() => {
     if (ev.key !== 'tteokguk') return;
     saveDealSourceFromUrl();
     setDealKey(1);
   }, [ev.key]);
-  const dealSource = useTteokgukDeal(ev.key === 'tteokguk' && dealKey > 0, dealKey);
-  const dealAmt = dealSource ? tteokgukDealAmount(tteokgukPacks(cart.lines), cart.total) : 0;
+  const dealPrior = useTteokgukDeal(ev.key === 'tteokguk' && dealKey > 0, dealKey);
+  const dealOn = ev.key === 'tteokguk' && dealKey > 0 && dealWindowOpen();
+  const base = dealBase(cart.lines.map((l) => ({ ...l, amount: lineTotal(l) })));
+  const dealAmt = dealOn ? tteokgukDealAmount(base, dealPrior) : 0;
+  const short30 = dealShort(base, dealPrior);
 
   const load = useCallback(() => {
     setFailed(false);
@@ -98,6 +101,20 @@ export function ReservePage({ eventKey }: { eventKey: ReserveKey }) {
     cart.add(line);
   };
 
+  // 세트 버튼: 낱개를 한 번에 담는다 (할인은 합계 규칙이 알아서 붙는다). 한 상품이라도 없거나 마감이면 그 세트는 못 담는다
+  const sets = TTEOKGUK_SETS.flatMap((s) => {
+    const parts = s.items.flatMap((p) => {
+      const it = items?.find((x) => x.id === p.id);
+      return it && it.optionGroups.length === 0 ? [{ it, qty: p.qty }] : [];
+    });
+    if (parts.length !== s.items.length) return [];
+    const full = parts.some((p) => left.items[p.it.id] != null && left.items[p.it.id] < p.qty);
+    return [{ ...s, parts, full, list: parts.reduce((n, p) => n + p.it.price * p.qty, 0) }];
+  });
+  const addSet = (s: (typeof sets)[number]) => {
+    for (const { it, qty } of s.parts) cart.add({ key: lineKey(it.id, []), itemId: it.id, title: it.title, basePrice: it.price, imageUrl: it.imageUrl, qty, choices: [] });
+  };
+
   const next = () => {
     if (missing) {
       if (cart.count > 0) whenRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
@@ -118,9 +135,10 @@ export function ReservePage({ eventKey }: { eventKey: ReserveKey }) {
         {ev.live && <ReserveLive eventKey={ev.key} />}
         {/* 전골 예약 화면 맨 위에 떡국용 예약 광고 (사장님 12-26) */}
         {ev.key === 'jeongol' && <ReserveAdBanner className="mb-4" />}
-        {dealSource && !closed && (
+        {dealOn && !closed && (
           <p className="mb-4 rounded-xl bg-orange-50 px-3 py-2.5 text-center text-[15px] font-bold text-brand-dark ring-1 ring-orange-200">
-            {TTEOKGUK_DEAL_MIN_PACKS}팩 이상 예약하면 {won(TTEOKGUK_DEAL_AMOUNT)} 할인
+            {won(TTEOKGUK_DEAL_MIN_TOTAL)} 이상 {TTEOKGUK_DEAL_PERCENT}% 할인
+            {dealPrior && <span className="mt-0.5 block text-[13px] font-semibold text-zinc-600">먼저 예약한 {won(dealPrior.base)} 포함</span>}
           </p>
         )}
 
@@ -142,6 +160,29 @@ export function ReservePage({ eventKey }: { eventKey: ReserveKey }) {
 
         {items && (
           <div className="space-y-4">
+            {dealOn && sets.length > 0 && (
+              <ul className="space-y-2">
+                {sets.map((s) => (
+                  <li key={s.key}>
+                    <button
+                      onClick={() => addSet(s)}
+                      disabled={!!closed || s.full}
+                      aria-label={`${s.name} 담기`}
+                      className="flex w-full items-center justify-between gap-3 rounded-2xl border border-orange-200 bg-white p-4 text-left transition active:scale-[0.98] disabled:opacity-50"
+                    >
+                      <span className="min-w-0">
+                        <span className="block text-base font-extrabold leading-snug">{s.name}</span>
+                        <span className="block text-[13px] text-zinc-500">{s.sub}</span>
+                        <span className="mt-1 block text-[15px] font-semibold">{s.full ? '마감' : <Price pay={s.list - tteokgukDealAmount(s.list)} list={s.list} />}</span>
+                      </span>
+                      <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-orange-50 text-brand-dark ring-1 ring-orange-200">
+                        <Plus className="h-5 w-5" strokeWidth={2.5} />
+                      </span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
             <ul className="grid grid-cols-2 gap-3">
               {items.map((it) => {
                 const full = left.items[it.id] === 0;
@@ -247,6 +288,7 @@ export function ReservePage({ eventKey }: { eventKey: ReserveKey }) {
       {items && !closed && (
         <div className="fixed inset-x-0 bottom-0 z-40 border-t border-zinc-200 bg-white/95 backdrop-blur">
           <div className="mx-auto max-w-xl px-5 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3">
+            {dealOn && base > 0 && short30 > 0 && <p className="mb-1.5 text-center text-sm font-bold text-brand-dark">{won(short30)} 더 담으면 {TTEOKGUK_DEAL_PERCENT}% 할인</p>}
             {picked && <p className="mb-2 text-center text-sm font-semibold text-zinc-600">{reserveLabel(picked.day, picked.hour)} 수령</p>}
             <button
               onClick={next}

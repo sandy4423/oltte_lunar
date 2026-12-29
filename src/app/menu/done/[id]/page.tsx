@@ -9,7 +9,7 @@ import { ThirdGiftLine } from '@/components/jache/ThirdGiftLine';
 import { thirdGiftWindowOpen } from '@/lib/jache/gift';
 import { RESERVE_EVENTS, parseReserve, reserveDays } from '@/lib/jache/reserve';
 import { TteokgukDealPopup } from '@/components/jache/TteokgukDealPopup';
-import { validDealSource } from '@/lib/jache/tteokgukDeal.server';
+import { dealWindowOpen } from '@/lib/jache/tteokgukDeal';
 
 export const dynamic = 'force-dynamic';
 
@@ -37,9 +37,9 @@ export default async function DonePage({ params, searchParams }: { params: { id:
   const tteokguk = RESERVE_EVENTS.tteokguk;
   const showTteokguk = reserveDays(tteokguk).length > 0 && parseReserve(o.pickup)?.event.key !== 'tteokguk';
   const shortNo = o.orderNumber.replace(/^테스트-/, '');
-  // 떡국 예약 특가 팝업 (사장님 12-26): 예약 받는 중 · 이 주문이 결제 끝남(포스 실패 제외) · 24시간 안 · 떡국 예약 아님 · 이 주문 링크로 아직 안 씀 — 서버가 판정 (tteokgukDeal.ts)
-  const dealPopup = showTteokguk && ['PAID', 'POS_SENDING', 'POS_OK'].includes(o.status) && (await validDealSource(o.id, o.test)) === o.id;
-  // 주문 전체 할인(2번째 주문 할인·떡국 예약 특가)은 이름을 붙여 한 줄씩
+  // 떡국용 예약 팝업 (사장님 12-26, 12-29 부터 「3만원 이상 10%」): 예약 받는 중 · 이 주문이 결제 끝남(포스 실패 제외) · 떡국 예약 아님
+  const dealPopup = showTteokguk && ['PAID', 'POS_SENDING', 'POS_OK'].includes(o.status) && dealWindowOpen();
+  // 주문 전체 할인(2번째 주문 할인·떡국 10% 할인)은 이름을 붙여 한 줄씩
   const orderDiscounts = new Map<string, number>();
   for (const l of o.lines) if (l.orderDiscount) orderDiscounts.set(l.orderDiscount.title, (orderDiscounts.get(l.orderDiscount.title) ?? 0) + l.orderDiscount.amount);
 
