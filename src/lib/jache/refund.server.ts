@@ -2,6 +2,7 @@
  * 자체앱 주문 자동 전액 환불 (서버 전용). 사장님 2026-11-26 결정 페이지 승인:
  *  D1 포스에서 자체앱 주문을 취소하면 → 카드 결제 자동 전액 환불 + 취소 알림톡
  *  D2 포스로 주문 전송이 끝내 실패하면 → 자동 전액 환불 + 취소 알림톡 (단, 포스에 이미 들어가 있으면 환불하지 않고 접수로 바로잡음)
+ *  2026-12-30 수령 화면 「매장 결제로 변경」(payChange.server.ts) → 같은 전액 환불 + 취소 알림톡(사유 「매장 결제로 변경」)
  *
  * 돈이 걸린 규칙
  *  - 환불은 「돈을 받았고 아직 환불 안 한」 주문만: 상태 PAID·POS_SENDING·POS_OK·POS_FAILED + 결제키 있음. CANCELLED 는 이미 끝난 것
@@ -23,7 +24,7 @@ export const REFUND_HOLD = '[자동환불 안 됨]';
 export const REFUND_DONE = '[자동환불 완료';
 export const REFUNDABLE: JacheStatus[] = ['PAID', 'POS_SENDING', 'POS_OK', 'POS_FAILED'];
 
-export type RefundTrigger = 'pos_cancel' | 'pos_failed';
+export type RefundTrigger = 'pos_cancel' | 'pos_failed' | 'paychange';
 export type RefundResult =
   | { ok: true; already: boolean; simulated: boolean; order: JacheOrder }
   | { ok: false; skipped?: string; error?: string };
@@ -34,7 +35,7 @@ const won = (n: number) => `${n.toLocaleString('ko-KR')}원`;
 const kstNow = () =>
   new Intl.DateTimeFormat('ko-KR', { timeZone: 'Asia/Seoul', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false }).format(new Date());
 const label = (o: JacheOrder) => `${o.test ? '[테스트] ' : ''}주문 ${o.orderNumber} (${o.id}) · ${won(o.totalAmount)}`;
-const TRIGGER_TEXT: Record<RefundTrigger, string> = { pos_cancel: '포스에서 주문 취소', pos_failed: '포스 전송 실패' };
+const TRIGGER_TEXT: Record<RefundTrigger, string> = { pos_cancel: '포스에서 주문 취소', pos_failed: '포스 전송 실패', paychange: '매장 결제로 변경' };
 
 export const slackSafe = (text: string) =>
   sendSlackMessage(text).catch((e) => console.error('[jache-refund] slack', e instanceof Error ? e.message : e));
@@ -73,6 +74,26 @@ export async function cancelTossPayment(secretKey: string, paymentKey: string, o
     return { ok: false, error: `HTTP ${res.status} ${j?.code ?? ''} ${j?.message ?? ''}`.trim().slice(0, 300) };
   } catch (e) {
     return { ok: false, error: `연결 오류: ${e instanceof Error ? e.message : String(e)}`.slice(0, 300) };
+  }
+}
+
+export type TossLookup = { ok: true; status: string; total: number; balance: number } | { ok: false; error: string };
+
+/** 토스페이먼츠 결제 조회(읽기만) — 「매장 결제로 변경」 확인창이 환불할 돈이 남아 있는지·연결이 되는지 본다 */
+export async function lookupTossPayment(paymentKey: string): Promise<TossLookup> {
+  const secretKey = refundSecretKey();
+  if (!secretKey) return { ok: false, error: '토스페이먼츠 비밀 키 없음' };
+  try {
+    const res = await fetch(`${TOSS_API}/payments/${encodeURIComponent(paymentKey)}`, {
+      headers: { Authorization: `Basic ${Buffer.from(`${secretKey}:`).toString('base64')}` },
+      cache: 'no-store',
+      signal: AbortSignal.timeout(10000),
+    });
+    const j: any = await res.json().catch(() => null);
+    if (!res.ok) return { ok: false, error: `HTTP ${res.status} ${j?.code ?? ''}`.trim() };
+    return { ok: true, status: String(j?.status ?? ''), total: Number(j?.totalAmount) || 0, balance: Number(j?.balanceAmount) || 0 };
+  } catch (e) {
+    return { ok: false, error: `연결 오류: ${e instanceof Error ? e.message : String(e)}`.slice(0, 200) };
   }
 }
 

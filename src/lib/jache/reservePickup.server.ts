@@ -6,9 +6,11 @@
  *    되돌리면 줄을 지우지 않고 state 만 undone 으로 바꾼다.
  *  - 여기서는 손님에게 아무것도 보내지 않고, 포스 주문·결제도 건드리지 않는다.
  *  - 전화번호는 뒷자리 4개만 내보낸다.
+ *  - 「매장 결제로 변경」(2026-12-30, payChange.ts): 바꾼 예약은 앱 주문이 취소(환불) 상태·네이버 예약이 취소 상태가 돼도 목록에 남는다(손님은 받으러 온다).
  */
 import { createServerSupabaseClient } from '@/lib/supabase';
 import { parseReserve, reserveItemOf, reserveLabel } from './reserve';
+import { PAYCHANGE_SOURCE, payChangeBlock, payChangeKey, payChangeView, type PayChangeView } from './payChange';
 
 const SOURCE = 'jache_pickup';
 const NAVER_SOURCE = 'naver_reserve';
@@ -40,14 +42,19 @@ export interface ReservationRow {
   source?: 'app' | 'naver' | 'daangn';
   /** 매장에서 받을 돈(결제 안 된 당근 주문). 0·없음 = 결제 끝 */
   due?: number;
+  /** 「매장 결제로 변경」 상태 (없으면 바꾼 적 없음) */
+  payChange?: PayChangeView;
+  /** 「매장 결제로 변경」 버튼을 보일 예약 (받는 날 당일 · 미리 결제한 앱·네이버 예약 · 아직 안 받음) */
+  canPayChange?: boolean;
 }
 
 /** 네이버 예약 한 줄(webhook_events.payload) → 수령 화면 줄. 모양이 이상하면 null (취소·빈 값 포함) */
-function naverRow(payload: any, from: string): ReservationRow | null {
+function naverRow(payload: any, from: string, changed: (id: string) => boolean = () => false): ReservationRow | null {
   const p = payload;
   if (!p || typeof p !== 'object') return null;
-  if (p.status !== 'confirmed' && p.status !== 'completed') return null;
   const bookingId = typeof p.bookingId === 'string' || typeof p.bookingId === 'number' ? String(p.bookingId) : '';
+  // 매장 결제로 바꾼 예약은 네이버에서 취소(환불)돼도 남긴다
+  if (p.status !== 'confirmed' && p.status !== 'completed' && !(p.status === 'cancelled' && changed(`NB${bookingId}`))) return null;
   const date = typeof p.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(p.date) ? p.date : '';
   const hour = Number(p.hour);
   if (!bookingId || !NAVER_ID_RE.test(`NB${bookingId}`) || !date || date < from || !Number.isInteger(hour) || hour < 0 || hour > 23) return null;
@@ -107,9 +114,23 @@ function daangnRow(p: any, from: string): ReservationRow | null {
 /** 어제 받을 예약부터 앞으로 받을 예약까지, 받는 시각 순 */
 export async function listReservations(now = Date.now()): Promise<ReservationRow[]> {
   const sb: any = createServerSupabaseClient();
-  const { data, error } = await sb
+  // 「매장 결제로 변경」 기록 (되돌린 것은 뺀다). 못 읽으면 표시만 빠진다 — 목록은 그대로
+  const pc = new Map<string, any>();
+  try {
+    const { data: ch, error: e5 } = await sb.from('webhook_events').select('idempotency_key, payload').eq('source', PAYCHANGE_SOURCE).order('created_at', { ascending: false }).limit(500);
+    if (e5) throw new Error(e5.message);
+    const head = payChangeKey('');
+    for (const x of (ch ?? []) as any[]) {
+      const k = String(x?.idempotency_key ?? '');
+      if (k.startsWith(head) && x?.payload && x.payload.state !== 'undone') pc.set(k.slice(head.length), x.payload);
+    }
+  } catch (e) {
+    console.error('[reservations] 결제 변경 기록 조회 실패', e instanceof Error ? e.message : e);
+  }
+  const COLS = 'id, order_number, pickup, lines, requests, total_amount, phone, status';
+  const { data: live, error } = await sb
     .from('jache_orders')
-    .select('id, order_number, pickup, lines, requests, total_amount, phone')
+    .select(COLS)
     .eq('is_test', false)
     .like('pickup', 'R%')
     .in('status', LIVE)
@@ -117,6 +138,14 @@ export async function listReservations(now = Date.now()): Promise<ReservationRow
     .order('created_at', { ascending: true })
     .limit(1000);
   if (error) throw new Error(`예약 조회 실패: ${error.message}`);
+  // 매장 결제로 바꿔 앱 결제가 환불(CANCELLED)된 예약 — 손님은 받으러 오므로 목록에 남긴다
+  const changedIds = Array.from(pc.keys()).filter((id) => !NAVER_ID_RE.test(id) && !DAANGN_ID_RE.test(id));
+  let data: any[] = live ?? [];
+  if (changedIds.length) {
+    const { data: moved, error: e6 } = await sb.from('jache_orders').select(COLS).eq('is_test', false).like('pickup', 'R%').eq('status', 'CANCELLED').in('id', changedIds);
+    if (e6) throw new Error(`예약 조회 실패: ${e6.message}`);
+    data = data.concat(moved ?? []);
+  }
   const y = kstDate(now - DAY_MS);
   const from = y < START ? START : y;
   const rows: ReservationRow[] = [];
@@ -141,6 +170,7 @@ export async function listReservations(now = Date.now()): Promise<ReservationRow
       total: o.total_amount,
       phoneTail: String(o.phone ?? '').replace(/\D/g, '').slice(-4),
       pickedAt: null,
+      payChange: payChangeView(pc.get(o.id), now, o.status === 'CANCELLED') ?? undefined,
     });
   }
   try {
@@ -148,9 +178,10 @@ export async function listReservations(now = Date.now()): Promise<ReservationRow
     if (e3) throw new Error(e3.message);
     const seen = new Set<string>();
     for (const x of (nv ?? []) as any[]) {
-      const row = naverRow(x?.payload, from);
+      const row = naverRow(x?.payload, from, (id) => pc.has(id));
       if (row && !seen.has(row.id)) {
         seen.add(row.id);
+        row.payChange = payChangeView(pc.get(row.id), now) ?? undefined;
         rows.push(row);
       }
     }
@@ -176,6 +207,12 @@ export async function listReservations(now = Date.now()): Promise<ReservationRow
       if (p?.state === 'picked') x.pickedAt = p.at ?? null;
     }
   }
+  const today = kstDate(now);
+  for (const x of rows) {
+    // 앱 환불이 실패한 예약은 다시 누를 수 있다(토스 취소는 같은 열쇠로 한 번만 된다). 네이버 실패는 사람이 본다
+    const hasChange = !!x.payChange && !(x.source === 'app' && x.payChange.state === 'failed');
+    x.canPayChange = payChangeBlock({ source: x.source, date: x.date, total: x.total, pickedAt: x.pickedAt, hasChange }, today) === null;
+  }
   return rows.sort((a, b) => a.at - b.at || a.orderNumber.localeCompare(b.orderNumber));
 }
 
@@ -186,7 +223,7 @@ export async function setReservationPicked(id: string, picked: boolean): Promise
     const { data: nv, error: e0 } = await sb.from('webhook_events').select('payload').eq('source', NAVER_SOURCE).eq('idempotency_key', `naver:reserve:${id.slice(2)}`).maybeSingle();
     if (e0) throw new Error(`네이버 예약 조회 실패: ${e0.message}`);
     const st = nv?.payload?.status;
-    if (!nv || (st !== 'confirmed' && st !== 'completed')) return { ok: false, error: '예약을 찾을 수 없어요' };
+    if (!nv || (st !== 'confirmed' && st !== 'completed' && !(st === 'cancelled' && (await hasPayChange(sb, id))))) return { ok: false, error: '예약을 찾을 수 없어요' };
     return writePicked(sb, id, picked);
   }
   if (DAANGN_ID_RE.test(id)) {
@@ -200,8 +237,15 @@ export async function setReservationPicked(id: string, picked: boolean): Promise
   const { data: o, error } = await sb.from('jache_orders').select('id, status, pickup').eq('id', id).eq('is_test', false).maybeSingle();
   if (error) throw new Error(`예약 조회 실패: ${error.message}`);
   if (!o || !parseReserve(o.pickup)) return { ok: false, error: '예약을 찾을 수 없어요' };
-  if (!LIVE.includes(o.status)) return { ok: false, error: '취소된 예약이에요' };
+  if (!LIVE.includes(o.status) && !(o.status === 'CANCELLED' && (await hasPayChange(sb, id)))) return { ok: false, error: '취소된 예약이에요' };
   return writePicked(sb, id, picked);
+}
+
+/** 매장 결제로 바꾼 예약인가 (되돌린 기록은 아님) */
+async function hasPayChange(sb: any, id: string): Promise<boolean> {
+  const { data, error } = await sb.from('webhook_events').select('payload').eq('source', PAYCHANGE_SOURCE).eq('idempotency_key', payChangeKey(id)).maybeSingle();
+  if (error) throw new Error(`결제 변경 기록 조회 실패: ${error.message}`);
+  return !!data?.payload && data.payload.state !== 'undone';
 }
 
 async function writePicked(sb: any, id: string, picked: boolean): Promise<{ ok: true; pickedAt: string | null }> {
