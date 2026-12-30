@@ -4,6 +4,7 @@
  * 예약 화면 (전골 /menu/jeongol · 떡국용 /menu/tteokguk, 사장님 2026-12-24). 고르기 → 받는 날 → 받는 시간 → 결제(/menu/checkout).
  * 규칙·날짜·시간·한도는 src/lib/jache/reserve.ts 한 곳.
  */
+import { OriginNote } from '@/components/jache/OriginNote';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { Plus, Soup, Trash2 } from 'lucide-react';
@@ -286,6 +287,7 @@ export function ReservePage({ eventKey }: { eventKey: ReserveKey }) {
               </section>
             )}
             {ev.hint && <p className="text-center text-sm font-semibold text-zinc-600">{ev.hint}</p>}
+            <OriginNote />
           </div>
         )}
       </div>

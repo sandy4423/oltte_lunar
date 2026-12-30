@@ -15,6 +15,7 @@ import { GiftMeter } from '@/components/jache/GiftMeter';
 import { SecondOrderLine } from '@/components/jache/SecondOrderLine';
 import { DangolEventBanner } from '@/components/jache/DangolEventBanner';
 import { ReserveAdBanner } from '@/components/jache/ReserveAdBanner';
+import { OriginNote } from '@/components/jache/OriginNote';
 import { ReserveLive } from '@/components/jache/ReserveLive';
 import { JACHE_LIST_PRICE } from '@/lib/jache/layout';
 import { useEventLeft } from '@/hooks/useEventLeft';
@@ -154,6 +155,7 @@ export default function MenuPage() {
           {/* 올때빙수 홍보 배너: 첫 카테고리 뒤·중간·맨 아래 (진짜 링크) */}
           </Fragment>
         ))}
+        {cats && <OriginNote />}
       </div>
 
       {cart.hydrated && cart.count > 0 && (
