@@ -6,7 +6,7 @@ import { getAdminPassword } from '@/lib/adminAuth';
 import type { ReservationRow } from '@/lib/jache/reservePickup.server';
 
 /**
- * 앱 예약(떡국용·전골) — 받는 날짜별 목록 + 「수령 완료」. 만두 수령 화면 맨 위 (사장님 2026-12-26).
+ * 예약(자체앱 떡국용·전골, 네이버 예약, 당근 공동구매 — 사장님 2026-12-30 「앱 예약이던 뭐든 다 저 형식으로」) — 받는 날짜별 목록 + 「수령 완료」. 만두 수령 화면 맨 위 (사장님 2026-12-26).
  * 「수령 완료」를 누르면 확인창을 한 번 띄운다(사장님 2026-12-30). 주문 번호는 날마다 001 부터라 겹치니 뒷번호를 크게 보여 준다. 매장 컴퓨터에 종일 띄워 두는 화면이라 1분마다 새로 읽는다.
  */
 const kstToday = () => new Date(Date.now() + 9 * 3600_000).toISOString().slice(0, 10);
@@ -69,7 +69,7 @@ export function AdminReservations() {
   if (failed && !rows)
     return (
       <div className="mb-6 rounded-xl border border-red-200 bg-red-50 p-4">
-        <p className="font-bold text-red-700">앱 예약을 불러오지 못했어요</p>
+        <p className="font-bold text-red-700">예약을 불러오지 못했어요</p>
         <button onClick={load} className="mt-2 h-11 rounded-lg bg-red-600 px-4 font-bold text-white">다시 불러오기</button>
       </div>
     );
@@ -78,8 +78,8 @@ export function AdminReservations() {
   const today = kstToday();
   const days = Array.from(new Set(rows.map((r) => r.date)));
   return (
-    <section className="mb-6 rounded-xl border border-orange-200 bg-orange-50/60 p-4" aria-label="앱 예약">
-      <h2 className="text-lg font-bold text-gray-900">앱 예약</h2>
+    <section className="mb-6 rounded-xl border border-orange-200 bg-orange-50/60 p-4" aria-label="예약">
+      <h2 className="text-lg font-bold text-gray-900">예약</h2>
       {days.map((date) => {
         const list = rows.filter((r) => r.date === date);
         const left = list.filter((r) => !r.pickedAt).length;
@@ -97,6 +97,7 @@ export function AdminReservations() {
                       <p key={i} className="text-[15px] text-gray-800">{it.name} <b>{it.qty}</b>{it.options.length > 0 && <span className="text-gray-500"> ({it.options.join(', ')})</span>}</p>
                     ))}
                     {r.requests.length > 0 && <p className="text-sm text-orange-700">{r.requests.join(' · ')}</p>}
+                    {!r.pickedAt && !!r.due && <p className="text-[15px] font-bold text-red-700">받을 돈 {r.due.toLocaleString('ko-KR')}원</p>}
                   </div>
                   {r.pickedAt ? (
                     <button disabled={busy === r.id} onClick={() => open(r, false)} className="h-12 shrink-0 rounded-lg border border-gray-300 px-3 text-sm font-medium text-gray-600">
@@ -128,7 +129,10 @@ export function AdminReservations() {
                   </li>
                 ))}
               </ul>
+              {ask.row.requests.length > 0 && <p className="mt-2 text-base text-orange-700">{ask.row.requests.join(' · ')}</p>}
             </div>
+            {ask.picked && !!ask.row.due && <p className="mt-3 rounded-lg bg-red-50 px-3 py-2 text-lg font-bold text-red-700">받을 돈 {ask.row.due.toLocaleString('ko-KR')}원</p>}
+            {ask.picked && ask.row.source === 'daangn' && <p className="mt-3 text-base text-gray-700">당근 앱에서도 「픽업 완료」를 눌러 주세요</p>}
             {saveError && <p role="alert" className="mt-3 text-base font-bold text-red-700">{saveError}</p>}
             <div className="mt-5 grid grid-cols-2 gap-3">
               <button disabled={!!busy} onClick={close} className="h-14 rounded-xl border border-gray-300 bg-white text-lg font-bold text-gray-700 transition active:scale-[0.98] disabled:opacity-50">닫기</button>
