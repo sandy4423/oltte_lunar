@@ -10,6 +10,11 @@
  */
 export const PAYCHANGE_SOURCE = 'jache_paychange';
 export const payChangeKey = (id: string) => `jache:paychange:${id}`;
+/**
+ * 네이버 예약의 「매장 결제로 변경」 버튼 스위치. 맥미니 일꾼(store-automation naver-order/reserve-paychange.mjs)이 켜져 있을 때만 true 로 둔다 —
+ * 일꾼 없이 버튼만 있으면 요청이 「처리 중」으로 남는다. 2026-12-30: 일꾼은 만들었지만 만두 업체의 실제 취소 창으로 확인하지 못해 꺼 둠.
+ */
+export const NAVER_PAYCHANGE_ON = false;
 /** 네이버 요청을 되돌릴 수 있는 시간(맥미니는 75초 지난 것만 집는다) */
 export const PAYCHANGE_UNDO_MS = 60_000;
 /** 처리 중이 이만큼 넘게 이어지면 화면에 「확인 필요」로 보인다 */
@@ -61,6 +66,7 @@ export function payChangeView(p: Partial<PayChangePayload> | null | undefined, n
 /** 「매장 결제로 변경」 버튼을 보일 예약인가. 안 되면 이유(화면에는 안 보이고 서버가 막을 때 쓴다) */
 export function payChangeBlock(r: { source?: string; date: string; total: number; pickedAt: string | null; due?: number; hasChange: boolean }, today: string): string | null {
   if (r.source !== 'app' && r.source !== 'naver') return '매장에서 결제하는 주문이에요';
+  if (r.source === 'naver' && !NAVER_PAYCHANGE_ON) return '네이버 예약은 사장님께 말씀해 주세요';
   if (r.hasChange) return '이미 매장 결제로 바꾼 예약이에요';
   if (r.pickedAt) return '수령이 끝난 예약이에요';
   if (!(r.total > 0)) return '결제 금액이 없는 예약이에요';
