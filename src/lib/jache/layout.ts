@@ -162,6 +162,39 @@ export const JACHE_LAYOUT: LayoutCategory[] = [
   },
 ];
 
+/**
+ * 날짜를 정해 맨 위에 올리는 칸 — 그 기간에만 JACHE_LAYOUT 앞에 붙고, 같은 상품은 원래 칸에서 빠진다(한 상품은 한 칸에만).
+ * 기간이 지나면 저절로 원래 배치로 돌아간다(되돌리는 배포가 필요 없다).
+ *  - 12/31 하루: 사장님 2026-12-31 「오늘은 전 채널 떡국용만두와 육수를 가장 위로 올려놔」
+ */
+const TOP_TODAY: { start: string; end: string; cat: LayoutCategory }[] = [
+  {
+    start: '2026-12-31T00:00:00+09:00',
+    end: '2027-01-01T00:00:00+09:00',
+    cat: {
+      id: 'tteok',
+      title: '떡국용 만두',
+      items: [
+        { id: '20446598', title: '떡국용 만두 3팩 세트' },
+        { id: '20446599', title: '떡국 한 상 세트' },
+        { id: '9860830', title: '떡국용 만두 (고기)' },
+        { id: '9860840', title: '떡국용 만두 (김치)' },
+        { id: '9860852', title: '떡국용 만두 (반반)' },
+        { id: '10015916', title: '양지육수 (1200ml)' },
+      ],
+    },
+  },
+];
+
+/** 지금 시각의 배치 — 평소엔 JACHE_LAYOUT 그대로 */
+export function layoutAt(now: Date = new Date()): LayoutCategory[] {
+  const t = now.getTime();
+  const tops = TOP_TODAY.filter((x) => t >= Date.parse(x.start) && t < Date.parse(x.end)).map((x) => x.cat);
+  if (!tops.length) return JACHE_LAYOUT;
+  const taken = new Set(tops.flatMap((c) => c.items.map((i) => i.id)));
+  return [...tops, ...JACHE_LAYOUT.map((c) => ({ ...c, items: c.items.filter((i) => !taken.has(i.id)) }))];
+}
+
 /** 배치에 없는 새 상품이 원래 어느 토스 카테고리에 있었는지로 붙일 칸 (토스 카테고리 id → 자체앱 칸 id) */
 const FALLBACK_BY_TOSS_CATEGORY: Record<string, string> = {
   '1767066': 'noodle', // 쫄우동
@@ -175,10 +208,11 @@ function visible(c: MenuCategory): boolean {
 }
 
 /** sanitizeCatalog 결과(토스 카테고리) → 자체앱 배치. 숨김·품절 상태는 건드리지 않는다 */
-export function applyJacheLayout(menu: MenuCategory[]): MenuCategory[] {
+export function applyJacheLayout(menu: MenuCategory[], now: Date = new Date()): MenuCategory[] {
+  const LAYOUT = layoutAt(now);
   const byId = new Map<string, number>();
   const byTitle = new Map<string, number>();
-  JACHE_LAYOUT.forEach((cat, ci) =>
+  LAYOUT.forEach((cat, ci) =>
     cat.items.forEach((s, si) => {
       const key = ci * 1000 + si;
       byId.set(s.id, key);
@@ -186,7 +220,7 @@ export function applyJacheLayout(menu: MenuCategory[]): MenuCategory[] {
     }),
   );
 
-  const placed: { key: number; item: MenuItem }[][] = JACHE_LAYOUT.map(() => []);
+  const placed: { key: number; item: MenuItem }[][] = LAYOUT.map(() => []);
   const extras = new Map<string, MenuCategory>(); // 맨 아래로 가는 새 상품 (원래 카테고리 이름 그대로)
   const seen = new Set<string>();
 
@@ -199,7 +233,7 @@ export function applyJacheLayout(menu: MenuCategory[]): MenuCategory[] {
         placed[Math.floor(key / 1000)].push({ key, item });
         return;
       }
-      const fallback = JACHE_LAYOUT.findIndex((c) => c.id === FALLBACK_BY_TOSS_CATEGORY[cat.id]);
+      const fallback = LAYOUT.findIndex((c) => c.id === FALLBACK_BY_TOSS_CATEGORY[cat.id]);
       if (fallback >= 0) {
         placed[fallback].push({ key: fallback * 1000 + 900 + idx, item });
         return;
@@ -210,7 +244,7 @@ export function applyJacheLayout(menu: MenuCategory[]): MenuCategory[] {
     });
   }
 
-  const laid: MenuCategory[] = JACHE_LAYOUT.map((cat, ci) => ({
+  const laid: MenuCategory[] = LAYOUT.map((cat, ci) => ({
     id: cat.id,
     title: cat.title,
     items: placed[ci].sort((a, b) => a.key - b.key).map((p) => p.item),
