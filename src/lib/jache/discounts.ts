@@ -42,6 +42,15 @@ export const DISCOUNT_RULES: DiscountRule[] = [
     itemTitles: ['쫄면세트 (1인 강력추천)', '쫄우동 세트', '송도 불쫄면 세트 (1인)'],
     amountPerUnit: 1000,
   },
+  // 새해 온가족 세트: 포스 값 45,500(따로 시킬 때 값) − 세트할인 6,600 = 38,900 (사장님 2027-01-02 「기존가에서 할인하는 방식으로 표헌하도록」「바꿔」).
+  // 포스에도 같은 금액의 자동 할인 「세트할인」(새로 만든 것)이 이 상품에 걸려 있다
+  {
+    id: 'family-6600',
+    title: '세트할인',
+    itemIds: ['20354931'],
+    itemTitles: ['새해 온가족 세트'],
+    amountPerUnit: 6600,
+  },
 ];
 
 export interface ChoiceFreeRule {
