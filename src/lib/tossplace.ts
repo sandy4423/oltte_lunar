@@ -74,7 +74,8 @@ export async function tossplaceFetch<T>(path: string, init?: RequestInit & { nex
 
 /* ───────── 메뉴 정리 ───────── */
 
-const EXCLUDE_CATEGORIES = new Set(['Pregnancy']);
+// 임산부 할인 분류(포스 분류 id 1315458)는 주문앱에 안 보인다. 2027-01-02 포스 분류 이름을 「임산부 할인」으로 바꾸다 이름이 달라져 2분쯤 보인 일이 있어 두 이름 모두 뺀다
+const EXCLUDE_CATEGORIES = new Set(['Pregnancy', '임산부 할인']);
 const EXCLUDE_TITLES = new Set(['교자 2+1 행사', '쫄면 1+1', '공기밥']); // 공기밥: 사장님 11-19 「공기밥도 숨겨」
 const MAX_QTY_CAP = 9;
 
